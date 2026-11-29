@@ -336,6 +336,24 @@ public class AgentService {
   @ConfigProperty(name = "qits.workspace.agent.stale-idle-after", defaultValue = "PT65M")
   Duration staleIdleAfter;
 
+  /**
+   * How long after a RUNNING agent's harness died unasked and was put back on its session ({@link
+   * #onHarnessExited}, qits-2809) a second unasked death of the same session is left as it is
+   * rather than put back again: a session that kills its harness on every resume must not loop.
+   */
+  @ConfigProperty(name = "qits.workspace.agent.unasked-exit-requeue-window", defaultValue = "PT10M")
+  Duration unaskedExitRequeueWindow;
+
+  /** The session an unasked harness exit put back, and when (qits-2809). */
+  private record UnaskedExit(String sessionId, Instant at) {}
+
+  /**
+   * The last unasked harness exit put back per agent (qits-2809), for {@link
+   * #unaskedExitRequeueWindow}. In memory, per service instance: a restart forgets it, and the
+   * worst that costs is one more resume.
+   */
+  private final Map<UUID, UnaskedExit> unaskedExits = new ConcurrentHashMap<>();
+
   /** A push the daemon reported, kept until its repository name maps to an id. */
   private record PendingPush(UUID agentId, String repositoryName, String branch, String sha, Instant pushedAt) {}
 
@@ -362,6 +380,13 @@ public class AgentService {
    * waiting ({@link #repairStaleIdle}, qits-1511).
    */
   static final String CAUSE_STALE_IDLE = "StaleIdle";
+
+  /**
+   * The cause relayed to qits-projects when a RUNNING agent's harness died unasked while it waited
+   * (qits-2809, {@link #onHarnessExited}): it is resumed on its session, so the wait its last
+   * frame reported is over.
+   */
+  static final String CAUSE_HARNESS_DIED = "HarnessDied";
 
   /**
    * How often the pass asks git whether a closed item's unreleased agent's wrapper branch holds
@@ -1554,6 +1579,14 @@ public class AgentService {
    *
    * <p>A frame counts only from the daemon of the workspace the agent is placed in. Another
    * workspace's daemon cannot change this agent's row.
+   *
+   * <p>A waiting frame of a harness the platform ended itself is no wait (qits-2809, {@link
+   * #endedByThePlatform}): a stop writes STOPPED and a yield YIELDED before the daemon ends the
+   * harness, whose {@code SessionEnd} hook (or the daemon's {@code Killed}/{@code OomKilled})
+   * then read as "ended its turn with nothing in flight" — and the item said the agent waited for
+   * a person. Such a frame sets no {@code waitingSince} and relays nothing; a {@code
+   * waitingSince} an earlier frame set stays. A RUNNING agent's {@code Stop} is the real wait and
+   * counts as ever.
    */
   public void onActivity(
       Long workspaceId,
@@ -1595,6 +1628,15 @@ public class AgentService {
                   if (awaitingInput == null) {
                     return null;
                   }
+                  if (awaitingInput && endedByThePlatform(agent, hookEvent)) {
+                    // No opinion (qits-2809): the harness the platform ended is no person's wait.
+                    LOG.debugf(
+                        "Agent %s's %s frame on a %s row is no wait",
+                        agent.id,
+                        hookEvent,
+                        agent.runState);
+                    return null;
+                  }
                   boolean was = agent.waitingSince != null;
                   if (awaitingInput.booleanValue() == was) {
                     return null;
@@ -1628,11 +1670,42 @@ public class AgentService {
   }
 
   /**
+   * The hooks and daemon causes a waiting frame of an ending harness names (qits-2809): Claude
+   * Code's {@code SessionEnd}, and the kill a capability-7 daemon reports itself — {@code
+   * Killed}/{@code OomKilled} as {@code WorkspaceDaemonRegistry} reads them, and the upper-case
+   * {@code KILLED}/{@code OOM_KILLED} spelling too, so neither form of the word slips through.
+   */
+  private static final Set<String> HARNESS_END_CAUSES =
+      Set.of("SessionEnd", "Killed", "OomKilled", "KILLED", "OOM_KILLED");
+
+  /**
+   * A waiting frame naming {@code hookEvent} on {@code agent}'s row is the end of a harness the
+   * platform ended itself (qits-2809): a {@link #HARNESS_END_CAUSES} cause on a STOPPED or YIELDED
+   * row, which a stop or a yield wrote before the daemon ended the harness.
+   */
+  private static boolean endedByThePlatform(AgentWorktree agent, String hookEvent) {
+    return hookEvent != null
+        && HARNESS_END_CAUSES.contains(hookEvent)
+        && (agent.runState == AgentRunState.STOPPED || agent.runState == AgentRunState.YIELDED);
+  }
+
+  /**
    * An agent's harness ended in {@code workspaceId}'s container, as its daemon reported it:
-   * announced as {@link AgentHarnessExited}, and nothing else — the row is not written. An agent
-   * this service does not know is not announced. {@code stoppedBy} is one of that event's words.
-   * {@code remoteSession}/{@code remoteArchive} (qits-1779) are the daemon frame's own, both null
-   * for a harness that ran without claude.ai Remote Control or a daemon older than capability 14.
+   * announced as {@link AgentHarnessExited}. An agent this service does not know is not announced.
+   * {@code stoppedBy} is one of that event's words. {@code remoteSession}/{@code remoteArchive}
+   * (qits-1779) are the daemon frame's own, both null for a harness that ran without claude.ai
+   * Remote Control or a daemon older than capability 14.
+   *
+   * <p>A harness that died unasked under a RUNNING row is put back (qits-2809, {@link
+   * #diedUnasked}): it used to be announced and nothing else, so a killed harness left its agent
+   * RUNNING with nothing running, never resumed. Unasked is {@code KILLED}, or {@code SELF} with a
+   * non-zero exit code; the daemon's own {@code DAEMON_YIELD}/{@code DAEMON_REMOVE} never are, and
+   * neither is a clean exit. The row is written as {@link #restart} writes a stopped one — YIELDED,
+   * forgotten as started, so the next pass's {@link #ensureStarted} starts the harness again on
+   * its {@code sessionId} — and a {@code waitingSince} its last frame set is cleared and relayed
+   * as over ({@link #CAUSE_HARNESS_DIED}), as {@link #onActivity} relays a flip. A STOPPED,
+   * YIELDED, QUEUED or REMOVED row is not touched. A second unasked death of the same session
+   * within {@link #unaskedExitRequeueWindow} is left as it is, with a WARN.
    */
   public void onHarnessExited(
       Long workspaceId,
@@ -1665,6 +1738,94 @@ public class AgentService {
             remoteSession,
             remoteArchive,
             at > 0 ? Instant.ofEpochMilli(at) : Instant.now()));
+    if (agent.runState == AgentRunState.RUNNING
+        && agent.state != AgentState.REMOVED
+        && Objects.equals(agent.workspaceId, workspaceId)
+        && unasked(stoppedBy, exitCode)) {
+      diedUnasked(id, workspaceId, stoppedBy, exitCode);
+    }
+  }
+
+  /** {@code stoppedBy} and {@code exitCode} say nobody asked the harness to end (qits-2809). */
+  private static boolean unasked(String stoppedBy, Integer exitCode) {
+    return AgentHarnessExited.KILLED.equals(stoppedBy)
+        || (AgentHarnessExited.SELF.equals(stoppedBy) && exitCode != null && exitCode != 0);
+  }
+
+  /**
+   * {@link #onHarnessExited}'s put-back of a RUNNING agent whose harness died unasked (qits-2809),
+   * re-checked on the locked row: still RUNNING in {@code workspaceId}, and not put back for the
+   * same session within {@link #unaskedExitRequeueWindow}.
+   */
+  private void diedUnasked(UUID id, Long workspaceId, String stoppedBy, Integer exitCode) {
+    Instant now = Instant.now();
+    String[] relay = new String[4];
+    AgentWorktree row =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  AgentWorktree locked =
+                      agents
+                          .findByIdOptional(id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                          .orElse(null);
+                  if (locked == null
+                      || locked.state == AgentState.REMOVED
+                      || locked.runState != AgentRunState.RUNNING
+                      || !Objects.equals(locked.workspaceId, workspaceId)) {
+                    return null;
+                  }
+                  UnaskedExit last = unaskedExits.get(id);
+                  if (last != null
+                      && Objects.equals(last.sessionId(), locked.sessionId)
+                      && last.at().plus(unaskedExitRequeueWindow).isAfter(now)) {
+                    LOG.warnf(
+                        "Agent %s's harness died unasked again (%s, exit %s) on session %s within %s"
+                            + " of the last put-back: left RUNNING, not put back again",
+                        id,
+                        stoppedBy,
+                        exitCode,
+                        locked.sessionId,
+                        unaskedExitRequeueWindow);
+                    return null;
+                  }
+                  unaskedExits.put(id, new UnaskedExit(locked.sessionId, now));
+                  locked.runState = AgentRunState.YIELDED;
+                  if (locked.waitingSince != null) {
+                    locked.waitingSince = null;
+                    relay[0] = locked.workId;
+                    relay[1] = idOf(locked.workspaceId);
+                    relay[2] = locked.repositoryId;
+                    relay[3] = locked.sessionId;
+                  }
+                  return locked;
+                });
+    if (row == null) {
+      return;
+    }
+    // The next pass starts it again on its session (ensureStarted), as after a restart.
+    started.remove(id);
+    pendingSince.remove(id);
+    audit(
+        row,
+        "put back on its session: its harness died unasked (" + stoppedBy + ", exit " + exitCode + ")",
+        "the platform",
+        AgentRunState.RUNNING,
+        AgentRunState.YIELDED);
+    if (relay[0] != null) {
+      waits.relayActivity(relay[0], id, false, CAUSE_HARNESS_DIED, relay[3], now);
+      announce(
+          new AgentActivityChanged(
+              id.toString(),
+              relay[0],
+              relay[1],
+              relay[2],
+              waits.projectOf(relay[2]),
+              activityWord(id, false),
+              null,
+              now));
+    }
+    settled(row);
+    kick();
   }
 
   /**
