@@ -1761,6 +1761,15 @@ The rules they keep:
   `remoteArchive` (qits-1779, capability 14) ride the same frame and the same pass-through: a daemon
   older than 14 never names the keys, so both decode null and the event carries them as absent,
   exactly as the four fields before them.
+- **A harness that died unasked is put back** (qits-2809): `KILLED`, or `SELF` with a non-zero exit
+  code, under a RUNNING row in the reporting workspace makes it YIELDED and forgets it as started,
+  so the next pass starts it again on its `session_id`; a `waiting_since` it held is cleared and
+  relayed as over (cause `HarnessDied`). `DAEMON_YIELD`/`DAEMON_REMOVE`, a clean exit and a
+  STOPPED, YIELDED, QUEUED or REMOVED row are left alone, and a second unasked death of the same
+  session within `qits.workspace.agent.unasked-exit-requeue-window` (PT10M, in memory per
+  instance) is a WARN and no put-back. Its mirror in `onActivity`: a waiting frame whose hook is
+  `SessionEnd`, `Killed` or `OomKilled` on a STOPPED or YIELDED row — a harness the platform
+  ended after writing that run state — sets no `waiting_since` and relays nothing.
 - **Off the caller's thread, in order.** `EventstreamLifecycleAnnouncer` reads the causation scope on
   the caller's thread and publishes on one thread of its own (qits-ci's `RunnerLifecycleAnnouncer`),
   with a request context activated for the outbox's fallback. `bus/EventWireReflection` registers

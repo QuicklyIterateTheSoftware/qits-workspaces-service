@@ -22,6 +22,7 @@ import eu.wohlben.qits.workspaces.entity.WorkspaceStatus;
 import eu.wohlben.qits.workspaces.error.BadRequestException;
 import eu.wohlben.qits.workspaces.error.ConflictException;
 import eu.wohlben.qits.workspaces.events.AgentCleanupDeferred;
+import eu.wohlben.qits.workspaces.events.AgentHarnessExited;
 import eu.wohlben.qits.workspaces.events.AgentNudged;
 import eu.wohlben.qits.workspaces.events.AgentObsolete;
 import eu.wohlben.qits.workspaces.events.AgentRemoved;
@@ -3093,6 +3094,170 @@ public class AgentServiceTest {
 
     service.onActivity(row(agentId).workspaceId, agentId, Boolean.FALSE, null, "UserPromptSubmit", System.currentTimeMillis());
     assertNull(row(agentId).waitingSince);
+  }
+
+  // --- a harness the platform ended, and one that died unasked (qits-2809) ------------------------
+
+  private List<FakeAgentWaitingReporter.Report> waitingTrueOf(String workId) {
+    return reporter.reportsFor(workId).stream().filter(FakeAgentWaitingReporter.Report::waiting).toList();
+  }
+
+  /**
+   * qits-2809: a stop writes STOPPED before the daemon ends the harness, whose SessionEnd hook then
+   * reads as "ended its turn with nothing in flight": on a STOPPED or YIELDED row that frame is no
+   * person's wait, so nothing is set and nothing is relayed.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"STOPPED", "YIELDED"})
+  void aSessionEndFrameOfAStoppedOrYieldedAgentIsNoWait(String runState) {
+    Long slot = runnerSlot();
+    UUID id = agentIn(slot, false, AgentRunState.valueOf(runState));
+    String workId = row(id.toString()).workId;
+
+    service.onActivity(slot, id.toString(), Boolean.TRUE, "s-1", "SessionEnd", System.currentTimeMillis());
+
+    assertNull(row(id.toString()).waitingSince, "a harness the platform ended waits for nobody");
+    assertTrue(waitingTrueOf(workId).isEmpty(), "no waiting=true relayed");
+    assertEquals("s-1", row(id.toString()).sessionId, "the session is still stored");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Killed", "OomKilled", "KILLED", "OOM_KILLED"})
+  void aKilledFrameOfAStoppedAgentRelaysNothing(String cause) {
+    Long slot = runnerSlot();
+    UUID id = agentIn(slot, false, AgentRunState.STOPPED);
+    String workId = row(id.toString()).workId;
+
+    service.onActivity(slot, id.toString(), Boolean.TRUE, "s-1", cause, System.currentTimeMillis());
+
+    assertNull(row(id.toString()).waitingSince);
+    assertTrue(reporter.reportsFor(workId).isEmpty(), "nothing relayed");
+  }
+
+  /** qits-2809: the real case stays as it was — a RUNNING agent's Stop with nothing in flight waits. */
+  @Test
+  void aStopFrameOfARunningAgentStillWaitsForAPerson() {
+    Long slot = runnerSlot();
+    UUID id = agentIn(slot, false, AgentRunState.RUNNING);
+    String workId = row(id.toString()).workId;
+
+    service.onActivity(slot, id.toString(), Boolean.TRUE, "s-1", "Stop", System.currentTimeMillis());
+
+    assertNotNull(row(id.toString()).waitingSince);
+    assertEquals(1, waitingTrueOf(workId).size());
+  }
+
+  /** A dispatched admin agent, started in its live slot: what a harness exit lands on. */
+  private String startedAgent(String prefix) {
+    AgentService.Dispatch dispatched = dispatch(uniqueWorkId(prefix), true, "go");
+    String agentId = dispatched.agent().agentId();
+    liveness.markLive(dispatched.agent().workspaceRowId());
+    service.reconcile();
+    assertTrue(service.isStarted(UUID.fromString(agentId)));
+    return agentId;
+  }
+
+  private void exited(String agentId, String stoppedBy, Integer exitCode) {
+    service.onHarnessExited(
+        row(agentId).workspaceId,
+        agentId,
+        "cmd-" + UUID.randomUUID(),
+        "EXITED",
+        exitCode,
+        stoppedBy,
+        System.currentTimeMillis(),
+        null,
+        null);
+  }
+
+  /**
+   * qits-2809: a RUNNING agent's harness KILLED unasked is put back as a restart puts a stopped
+   * one — YIELDED, its wait cleared and relayed over — and the next pass starts it on its session.
+   */
+  @Test
+  void aKilledHarnessOfARunningAgentIsResumedOnItsSession() {
+    String agentId = startedAgent("w-killed");
+    Long slot = row(agentId).workspaceId;
+    try {
+      String workId = row(agentId).workId;
+      String session = "session-" + agentId;
+      setWaiting(agentId, session);
+      long starts = startsOf(agentId);
+
+      exited(agentId, AgentHarnessExited.KILLED, 137);
+
+      AgentWorktree after = row(agentId);
+      assertEquals(AgentRunState.YIELDED, after.runState);
+      assertNull(after.waitingSince, "its wait died with the harness");
+      assertFalse(service.isStarted(UUID.fromString(agentId)));
+      List<FakeAgentWaitingReporter.Report> reports = reporter.reportsFor(workId);
+      FakeAgentWaitingReporter.Report last = reports.get(reports.size() - 1);
+      assertFalse(last.waiting(), "relayed as no longer waiting");
+      assertEquals(AgentService.CAUSE_HARNESS_DIED, last.cause());
+
+      service.reconcile();
+      assertEquals(starts + 1, startsOf(agentId), "started again");
+      assertEquals(session, lastStartOf(agentId).sessionId(), "on its session");
+    } finally {
+      liveness.markDead(slot);
+    }
+  }
+
+  @Test
+  void aHarnessThatEndedCleanlyIsNotResumedButOneThatFailedIs() {
+    String agentId = startedAgent("w-self");
+    Long slot = row(agentId).workspaceId;
+    try {
+      exited(agentId, AgentHarnessExited.SELF, 0);
+      assertEquals(AgentRunState.RUNNING, row(agentId).runState, "exit 0: nothing to resume");
+      exited(agentId, AgentHarnessExited.SELF, null);
+      assertEquals(AgentRunState.RUNNING, row(agentId).runState, "no exit code: nothing to resume");
+
+      exited(agentId, AgentHarnessExited.SELF, 1);
+      assertEquals(AgentRunState.YIELDED, row(agentId).runState, "exit 1 died unasked");
+    } finally {
+      liveness.markDead(slot);
+    }
+  }
+
+  /** qits-2809's anti-loop: the same session dying unasked twice within the window is left be. */
+  @Test
+  void aSecondUnaskedExitOfTheSameSessionWithinTheWindowIsNotResumed() {
+    String agentId = startedAgent("w-twice");
+    Long slot = row(agentId).workspaceId;
+    try {
+      exited(agentId, AgentHarnessExited.KILLED, 137);
+      assertEquals(AgentRunState.YIELDED, row(agentId).runState);
+      service.reconcile();
+      setRunState(agentId, AgentRunState.RUNNING);
+
+      List<String> logs = logsOf(() -> exited(agentId, AgentHarnessExited.KILLED, 137));
+
+      assertEquals(AgentRunState.RUNNING, row(agentId).runState, "not put back a second time");
+      assertTrue(
+          logs.stream().anyMatch(l -> l.contains("died unasked again")),
+          "a WARN says why: " + logs);
+    } finally {
+      liveness.markDead(slot);
+    }
+  }
+
+  @Test
+  void aStoppedAgentStaysStoppedAndADaemonYieldNeverResumes() {
+    String agentId = startedAgent("w-stopped-exit");
+    Long slot = row(agentId).workspaceId;
+    try {
+      exited(agentId, AgentHarnessExited.DAEMON_YIELD, 143);
+      assertEquals(AgentRunState.RUNNING, row(agentId).runState, "the daemon ended it: no resume");
+      exited(agentId, AgentHarnessExited.DAEMON_REMOVE, 143);
+      assertEquals(AgentRunState.RUNNING, row(agentId).runState);
+
+      service.stop(UUID.fromString(agentId), "alice");
+      exited(agentId, AgentHarnessExited.KILLED, 137);
+      assertEquals(AgentRunState.STOPPED, row(agentId).runState, "a stop stays a stop");
+    } finally {
+      liveness.markDead(slot);
+    }
   }
 
   // --- target capacity (qits-1228, epic qits-1481) ------------------------------------------------
