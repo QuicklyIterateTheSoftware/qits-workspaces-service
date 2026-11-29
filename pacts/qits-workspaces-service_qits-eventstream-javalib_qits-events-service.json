@@ -18,7 +18,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
@@ -193,7 +193,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
@@ -265,7 +265,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
@@ -331,7 +331,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
@@ -400,7 +400,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
@@ -466,7 +466,7 @@
           "qits-via": {
             "artifact": "eu.wohlben.qits:qits-eventstream",
             "repository": "qits-eventstream-javalib",
-            "version": "2026.1127.202344"
+            "version": "2026.1129.110210"
           }
         }
       },
