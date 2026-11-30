@@ -1,5 +1,6 @@
 package eu.wohlben.qits.workspaces.control;
 
+import eu.wohlben.qits.id.RandomUuid;
 import eu.wohlben.qits.workspaces.error.BadRequestException;
 import eu.wohlben.qits.workspaces.error.ConflictException;
 import eu.wohlben.qits.workspaces.error.IntegrateConflictException;
@@ -1851,6 +1852,15 @@ public class WorkspaceService {
   }
 
   /**
+   * The placeholder name a slot carries until its row id exists. Only an 8-hex prefix is kept, and
+   * a v7's leading digits are its clock, so slots created in the same minute would collide.
+   */
+  @RandomUuid(reason = "only an 8-hex prefix is kept")
+  private static String pendingSlotName() {
+    return "ws-pending-" + UUID.randomUUID().toString().substring(0, 8);
+  }
+
+  /**
    * <b>A workspace slot</b> (qits-1152, D2): one container on an execution target — or, for an admin, on the
    * platform host — scoped to a project's wrapper, created when an agent needs a slot and removed
    * when its last agent is. It names no branch, parent or work item: those are its agents'. It
@@ -1869,7 +1879,7 @@ public class WorkspaceService {
                 () -> {
                   Workspace workspace = new Workspace();
                   // Named after its own row id once it has one: unique, and stable for a reader.
-                  workspace.workspaceId = "ws-pending-" + UUID.randomUUID().toString().substring(0, 8);
+                  workspace.workspaceId = pendingSlotName();
                   workspace.repositoryId = repo.id();
                   workspace.status = WorkspaceStatus.ACTIVE;
                   workspace.runtimeStatus = WorkspaceRuntimeStatus.STOPPED;

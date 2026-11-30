@@ -33,6 +33,11 @@
 
     <dependencies>
         <dependency>
+            <!-- Ids.newId() mints every new id as a UUIDv7 (qits-2910). -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
+        </dependency>
+        <dependency>
             <!-- The git substrate. A plain library, so nothing in it is a bean and the one CDI
                  producer that builds it from config lives here, in `wiring`'s sibling. -->
             <groupId>${project.groupId}</groupId>

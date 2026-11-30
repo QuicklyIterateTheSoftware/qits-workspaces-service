@@ -1,12 +1,12 @@
 package eu.wohlben.qits.workspaces.control;
 
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.workspaces.entity.Workspace;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -90,7 +90,7 @@ public class TechnicalProcessRegistry implements WorkspaceProcessTracker {
   /** Register a new process for a workspace; the newest one is the workspace's active process. */
   @Override
   public TechnicalProcess begin(String repoId, String workspaceId, Long workspaceRowId) {
-    String id = UUID.randomUUID().toString();
+    String id = Ids.newId().toString();
     TechnicalProcess process =
         new TechnicalProcess(id, repoId, workspaceId, workspaceRowId, this::onDone);
     byId.put(id, process);
@@ -128,7 +128,7 @@ public class TechnicalProcessRegistry implements WorkspaceProcessTracker {
       }
       return new RepoProcessLease.Reused(current.processId());
     }
-    String id = UUID.randomUUID().toString();
+    String id = Ids.newId().toString();
     TechnicalProcess process = new TechnicalProcess(id, repoId, null, null, this::onDone);
     byId.put(id, process);
     activeByRepository.put(repoId, RepoActive.process(id, kind));
@@ -150,7 +150,7 @@ public class TechnicalProcessRegistry implements WorkspaceProcessTracker {
     if (current != null && isLive(current)) {
       return new RepoReservation.Conflict(current.kind());
     }
-    String token = UUID.randomUUID().toString();
+    String token = Ids.newId().toString();
     activeByRepository.put(repoId, RepoActive.reservation(token, kind));
     return new RepoReservation.Acquired(token);
   }

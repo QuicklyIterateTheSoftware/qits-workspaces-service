@@ -8,6 +8,7 @@ import eu.wohlben.qits.eventstream.selection.EventSelection;
 import eu.wohlben.qits.eventstream.selection.EventSelectionEvaluator;
 import eu.wohlben.qits.eventstream.selection.EventSelectionException;
 import eu.wohlben.qits.eventstream.selection.EventSelectionGrammar;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.workspaces.dto.AgentWaitDto;
 import eu.wohlben.qits.workspaces.entity.AgentState;
 import eu.wohlben.qits.workspaces.entity.AgentWait;
@@ -301,7 +302,7 @@ public class AgentWaits {
   public AgentWaitDto create(UUID agentId, String label, EventSelection selection, Duration timeout) {
     Instant declaredAt = Instant.now();
     String finalLabel = validated(label, selection, timeout, declaredAt);
-    UUID id = UUID.randomUUID();
+    UUID id = Ids.newId();
     WaitSubjects.Subject subject = declaredSubject(selection);
     AgentWorktree agent =
         QuarkusTransaction.requiringNew()
@@ -505,7 +506,7 @@ public class AgentWaits {
       UUID projectId, String label, EventSelection selection, Duration timeout, String waiterSubject) {
     Instant declaredAt = Instant.now();
     String finalLabel = validated(label, selection, timeout, declaredAt);
-    UUID id = UUID.randomUUID();
+    UUID id = Ids.newId();
     WaitSubjects.Subject subject = declaredSubject(selection);
     QuarkusTransaction.requiringNew()
         .run(
@@ -662,7 +663,7 @@ public class AgentWaits {
       Duration timeout) {
     Instant declaredAt = Instant.now();
     String finalLabel = validated(label, selection, timeout, declaredAt);
-    UUID id = UUID.randomUUID();
+    UUID id = Ids.newId();
     WaitSubjects.Subject parsed = declaredSubject(selection);
     QuarkusTransaction.requiringNew()
         .run(
@@ -785,7 +786,7 @@ public class AgentWaits {
     close(wait, state, eventId);
     // As the column stores it, so the first publish and a re-publish read the same instant.
     wait.closedAt = wait.closedAt.truncatedTo(ChronoUnit.MICROS);
-    wait.closedEventId = UUID.randomUUID();
+    wait.closedEventId = Ids.newId();
     return projectAgentClosedEvent(wait);
   }
 
@@ -1229,7 +1230,7 @@ public class AgentWaits {
     close(wait, state, eventId);
     // As the column stores it, so the first publish and a re-publish read the same instant.
     wait.closedAt = wait.closedAt.truncatedTo(ChronoUnit.MICROS);
-    wait.closedEventId = UUID.randomUUID();
+    wait.closedEventId = Ids.newId();
     wait.closedTurn = turn;
     return closedEvent(wait);
   }

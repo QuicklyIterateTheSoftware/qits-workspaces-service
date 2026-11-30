@@ -36,7 +36,7 @@ import org.hibernate.annotations.CreationTimestamp;
 @Uncaused
 public class WorkspacePromptAttachment extends PanacheEntityBase {
 
-  /** A service-generated {@code UUID.randomUUID().toString()} — the blob references it verbatim. */
+  /** A service-generated {@code Ids.newId().toString()} — the blob references it verbatim. */
   @Id public String id;
 
   /** The owning {@link Workspace}'s surrogate {@code id}. */

@@ -1,6 +1,7 @@
 package eu.wohlben.qits.workspaces.control;
 
 import eu.wohlben.qits.eventstream.QitsEvent;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.workspaces.dto.AgentDto;
 import eu.wohlben.qits.workspaces.dto.WaitView;
 import eu.wohlben.qits.workspaces.dto.WorkItemWorkspaceDto;
@@ -577,7 +578,7 @@ public class AgentService {
       return found(existing.get(), request);
     }
 
-    UUID id = UUID.randomUUID();
+    UUID id = Ids.newId();
     try {
       QuarkusTransaction.requiringNew()
           .run(

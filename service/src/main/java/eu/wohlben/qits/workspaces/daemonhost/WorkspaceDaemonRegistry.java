@@ -1,6 +1,7 @@
 package eu.wohlben.qits.workspaces.daemonhost;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.workspaces.control.AgentActivityState;
 import eu.wohlben.qits.workspaces.control.AgentKills;
 import eu.wohlben.qits.workspaces.control.AgentActivityView;
@@ -55,7 +56,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -883,7 +883,7 @@ public class WorkspaceDaemonRegistry
       LOG.debugf("pullFromOrigin('%s'): no workspace-daemon live for %s", branch, workspaceId);
       return;
     }
-    String correlationId = UUID.randomUUID().toString();
+    String correlationId = Ids.newId().toString();
     client.connection.sendTextAndAwait(codec.encode(new PullBranch(correlationId, branch)));
   }
 
@@ -954,7 +954,7 @@ public class WorkspaceDaemonRegistry
       return CompletableFuture.failedFuture(
           new IllegalStateException("No workspace-daemon connected for workspace " + workspaceId));
     }
-    String correlationId = UUID.randomUUID().toString();
+    String correlationId = Ids.newId().toString();
     CompletableFuture<CommandResult> future = client.expectCommand(correlationId);
     client.connection.sendTextAndAwait(codec.encode(new RunCommand(correlationId, argv, cwd, env)));
     return future;
@@ -970,7 +970,7 @@ public class WorkspaceDaemonRegistry
       return CompletableFuture.failedFuture(
           new IllegalStateException("No workspace-daemon connected for workspace " + workspaceId));
     }
-    String correlationId = UUID.randomUUID().toString();
+    String correlationId = Ids.newId().toString();
     CompletableFuture<WorkspaceInfo> future = client.expectDescribe();
     client.connection.sendTextAndAwait(codec.encode(new Describe(correlationId)));
     return future;
@@ -987,7 +987,7 @@ public class WorkspaceDaemonRegistry
       return CompletableFuture.failedFuture(
           new IllegalStateException("No workspace-daemon connected for workspace " + workspaceId));
     }
-    String correlationId = UUID.randomUUID().toString();
+    String correlationId = Ids.newId().toString();
     CompletableFuture<ConfigView> future = client.expectConfig(correlationId);
     client.connection.sendTextAndAwait(codec.encode(new DescribeConfig(correlationId)));
     return future;

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.eventstream.control.CanonicalJson;
 import eu.wohlben.qits.eventstream.control.EventEnvelope;
+import eu.wohlben.qits.id.Ids;
 import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,7 +47,7 @@ class LifecycleEventsContractTest {
 
   private static DeskWaitClosed deskWaitMatched() {
     return new DeskWaitClosed(
-        UUID.randomUUID(), WAIT, PROJECT, "rr 12 finalized", DeskWaitClosed.MATCHED,
+        Ids.newId(), WAIT, PROJECT, "rr 12 finalized", DeskWaitClosed.MATCHED,
         "ReleaseRequestFinalized", "ev-42", "Your wait \"rr 12 finalized\" matched: …", AT);
   }
 
@@ -137,7 +138,7 @@ class LifecycleEventsContractTest {
     // qits-2596: a project agent's wait closed, the facts qits-agents-service renders its turn from.
     out.put(
         new ProjectAgentWaitClosed(
-            UUID.randomUUID(), UUID.fromString(WAIT), PROJECT, "tok-project-agent-qits-developer",
+            Ids.newId(), UUID.fromString(WAIT), PROJECT, "tok-project-agent-qits-developer",
             WORK, "qits-123", "qits-123 released", ProjectAgentWaitClosed.BROKEN,
             "ReleaseRequestStateChanged", null, "qits-qits-rr-12 is WITHDRAWN since 09:00 UTC", AT),
         List.of(
@@ -197,7 +198,7 @@ class LifecycleEventsContractTest {
       QitsEvent event = entry.getKey();
       EventEnvelope envelope = EventEnvelope.of(event);
       assertEquals(AT, envelope.occurredAt(), event.name());
-      assertEquals(4, event.eventId().version(), event.name());
+      assertEquals(7, event.eventId().version(), event.name());
 
       JsonNode payload = CanonicalJson.parse(envelope.payload());
       List<String> keys = new ArrayList<>();

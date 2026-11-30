@@ -103,6 +103,8 @@ id; the two are in different databases and a foreign key cannot span them.
 `domain/src/main/resources/db/workspaces/migration/`, hand-written, its own lineage on its own
 datasource. Never touch the monorepo's `db/migration` — that is a different database.
 
+New ids are UUIDv7: mint them with `eu.wohlben.qits.id.Ids.newId()`; a SQL backfill that mints ids uses `uuidv7()`. `UUID.randomUUID()` only for secrets, nonces or kept prefixes, under `@RandomUuid` (qits-2910).
+
 **The lineage is one `V1`, and it starts again there.** The four H2 files (`V1` workspace +
 workspace_event, `V2` the four host tables, `V3` one active workspace per branch, `V4`
 service_event.workspace_row_id) were deleted rather than continued when the store moved to

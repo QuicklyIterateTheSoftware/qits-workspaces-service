@@ -35,6 +35,11 @@
 
     <dependencies>
         <dependency>
+            <!-- Ids.newId() mints every new id as a UUIDv7 (qits-2910). -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-id-core</artifactId>
+        </dependency>
+        <dependency>
             <!-- /<segment>/q/health/ready - the readiness endpoint qits-cd's health gate curls;
                  the deployment convention every service answers. -->
             <groupId>io.quarkus</groupId>

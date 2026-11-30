@@ -1,6 +1,7 @@
 package eu.wohlben.qits.workspaces.control;
 
 import eu.wohlben.qits.db.DbRetry;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.workspaces.error.BadRequestException;
 import eu.wohlben.qits.workspaces.error.NotFoundException;
 import eu.wohlben.qits.workspaces.error.PayloadTooLargeException;
@@ -82,7 +83,7 @@ public class WorkspacePromptAttachmentService {
 
     // Minted here rather than inside the retried unit: the id IS the row's identity, so a second
     // attempt must reuse it. Generated per attempt, a retry would be a different row.
-    String attachmentId = UUID.randomUUID().toString();
+    String attachmentId = Ids.newId().toString();
 
     Attached attached =
         DbRetry.inNewTx(

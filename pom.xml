@@ -78,7 +78,9 @@
         <qits.eventstream.version>2026.1129.220107</qits.eventstream.version>
         <!-- Both come out of qits-integrations-quarkus, so they move together. -->
         <qits.db-core.version>2026.1107.191249</qits.db-core.version>
-        <qits.arch-rules.version>2026.1113.14706</qits.arch-rules.version>
+        <qits.arch-rules.version>2026.1130.202517</qits.arch-rules.version>
+        <!-- The v7 id generator, qits-2910. -->
+        <qits.id-core.version>2026.1130.202517</qits.id-core.version>
         <qits.auth-core.version>2026.1129.90331</qits.auth-core.version>
         <qits.containers-client.version>2026.1130.53805</qits.containers-client.version>
         <!-- CallerServerFilter/CallerClientFilter: jandex-indexed filters that record inbound
@@ -373,6 +375,12 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-db-core</artifactId>
                 <version>${qits.db-core.version}</version>
+            </dependency>
+            <dependency>
+                <!-- The v7 id generator (qits-2910): Ids.newId() and @RandomUuid. -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-id-core</artifactId>
+                <version>${qits.id-core.version}</version>
             </dependency>
             <dependency>
                 <!-- The platform's shared ArchUnit rules, test scope wherever entities live. -->
