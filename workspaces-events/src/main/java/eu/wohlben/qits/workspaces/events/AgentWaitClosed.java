@@ -29,7 +29,9 @@ public record AgentWaitClosed(
     String matchedEventId,
     String label,
     String reason,
-    Instant occurredAt)
+    Instant occurredAt,
+    String repoName,
+    String workQualifiedId)
     implements QitsEvent {
 
   /** An event matched the wait's selection. */
@@ -65,7 +67,7 @@ public record AgentWaitClosed(
       Instant occurredAt) {
     this(
         null, agentId, workId, workspaceId, repositoryId, projectId, waitId, state, matchedEventId,
-        label, reason, occurredAt);
+        label, reason, occurredAt, null, null);
   }
 
   /** A close that is not {@link #BROKEN}: no label and no reason. */
@@ -82,5 +84,22 @@ public record AgentWaitClosed(
     this(
         agentId, workId, workspaceId, repositoryId, projectId, waitId, state, matchedEventId, null,
         null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentWaitClosed(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String projectId,
+      String waitId,
+      String state,
+      String matchedEventId,
+      String label,
+      String reason,
+      Instant occurredAt) {
+    this(eventId, agentId, workId, workspaceId, repositoryId, projectId, waitId, state, matchedEventId, label, reason, occurredAt, null, null);
   }
 }

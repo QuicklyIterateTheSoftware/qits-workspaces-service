@@ -25,7 +25,8 @@ public record WorkspaceStopped(
     String stoppedBy,
     String reason,
     List<String> affectedAgentIds,
-    Instant occurredAt)
+    Instant occurredAt,
+    String repoName)
     implements QitsEvent {
 
   public WorkspaceStopped {
@@ -43,6 +44,18 @@ public record WorkspaceStopped(
       String reason,
       List<String> affectedAgentIds,
       Instant occurredAt) {
-    this(null, workspaceId, repositoryId, stoppedBy, reason, affectedAgentIds, occurredAt);
+    this(null, workspaceId, repositoryId, stoppedBy, reason, affectedAgentIds, occurredAt, null);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName} left out. */
+  public WorkspaceStopped(
+      UUID eventId,
+      String workspaceId,
+      String repositoryId,
+      String stoppedBy,
+      String reason,
+      List<String> affectedAgentIds,
+      Instant occurredAt) {
+    this(eventId, workspaceId, repositoryId, stoppedBy, reason, affectedAgentIds, occurredAt, null);
   }
 }

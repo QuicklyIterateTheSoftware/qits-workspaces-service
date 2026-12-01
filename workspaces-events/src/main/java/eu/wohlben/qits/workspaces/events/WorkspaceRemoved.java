@@ -17,7 +17,8 @@ public record WorkspaceRemoved(
     String workspaceId,
     String repositoryId,
     String reason,
-    Instant occurredAt)
+    Instant occurredAt,
+    String repoName)
     implements QitsEvent {
 
   /** Its last agent was removed. */
@@ -35,6 +36,16 @@ public record WorkspaceRemoved(
       String repositoryId,
       String reason,
       Instant occurredAt) {
-    this(null, workspaceId, repositoryId, reason, occurredAt);
+    this(null, workspaceId, repositoryId, reason, occurredAt, null);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName} left out. */
+  public WorkspaceRemoved(
+      UUID eventId,
+      String workspaceId,
+      String repositoryId,
+      String reason,
+      Instant occurredAt) {
+    this(eventId, workspaceId, repositoryId, reason, occurredAt, null);
   }
 }

@@ -16,7 +16,9 @@ public record AgentYielded(
     String workId,
     String workspaceId,
     String repositoryId,
-    Instant occurredAt)
+    Instant occurredAt,
+    String repoName,
+    String workQualifiedId)
     implements QitsEvent {
 
   public AgentYielded {
@@ -32,6 +34,17 @@ public record AgentYielded(
       String workspaceId,
       String repositoryId,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, occurredAt);
+    this(null, agentId, workId, workspaceId, repositoryId, occurredAt, null, null);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentYielded(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      Instant occurredAt) {
+    this(eventId, agentId, workId, workspaceId, repositoryId, occurredAt, null, null);
   }
 }

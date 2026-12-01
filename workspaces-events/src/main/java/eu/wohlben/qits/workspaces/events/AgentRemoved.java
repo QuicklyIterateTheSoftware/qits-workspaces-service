@@ -47,7 +47,9 @@ public record AgentRemoved(
     boolean harnessStopped,
     String detail,
     String discardedBy,
-    Instant occurredAt)
+    Instant occurredAt,
+    String repoName,
+    String workQualifiedId)
     implements QitsEvent {
 
   /** Obsolete, closed, and never placed. */
@@ -101,6 +103,21 @@ public record AgentRemoved(
         harnessStopped,
         detail,
         discardedBy,
-        occurredAt);
+        occurredAt, null, null);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentRemoved(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String reason,
+      boolean harnessStopped,
+      String detail,
+      String discardedBy,
+      Instant occurredAt) {
+    this(eventId, agentId, workId, workspaceId, repositoryId, reason, harnessStopped, detail, discardedBy, occurredAt, null, null);
   }
 }

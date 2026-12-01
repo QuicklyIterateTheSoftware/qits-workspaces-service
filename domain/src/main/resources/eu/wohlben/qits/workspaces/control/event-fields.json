@@ -25,7 +25,8 @@
     "On 2026-11-25 (qits-2603): qits-agents-service's ProjectAgentChanged (service events package) and",
     "qits-projects' EntityAssigned (bus package).",
     "On 2026-11-27 (qits-2707): qits-observability's telemetry events (ErrorIssueOpened, ErrorIssueRegressed).",
-    "An event named nowhere here is refused (qits-1964): a new event needs its entry before a wait can name it."
+    "An event named nowhere here is refused (qits-1964): a new event needs its entry before a wait can name it.",
+    "On 2026-12-01 (epic qits-2909): the readable twins, qits-workspaces' repoName and workQualifiedId (qits-2953) and qits-system's TargetLeaseChanged targetName (qits-2956)."
   ],
   "events": {
     "BuildStatusChanged": {
@@ -298,7 +299,8 @@
       "ownerRef": "scalar",
       "slotType": "scalar",
       "state": "scalar",
-      "targetId": "scalar"
+      "targetId": "scalar",
+      "targetName": "scalar"
     },
     "SCMPublishCommit": {
       "authorEmail": "scalar",
@@ -520,87 +522,108 @@
       "traceId": "scalar"
     },
     "AgentPlaced": {
-      "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar"
+      "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentStarted": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "commandId": "scalar", "launched": "scalar", "resumed": "scalar"
+      "commandId": "scalar", "launched": "scalar", "resumed": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentStartRefused": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "detail": "scalar"
+      "detail": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentRequeued": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "detail": "scalar", "reason": "scalar"
+      "detail": "scalar", "reason": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentYielded": {
-      "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar"
+      "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentNudged": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "nudgeCount": "scalar", "reason": "scalar"
+      "nudgeCount": "scalar", "reason": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentResumed": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "reason": "scalar"
+      "reason": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentStopped": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "by": "scalar", "previous": "scalar"
+      "by": "scalar", "previous": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentObsolete": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "branch": "scalar", "commitSha": "scalar", "version": "scalar"
+      "branch": "scalar", "commitSha": "scalar", "version": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentCleanupDeferred": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "detail": "scalar", "reason": "scalar"
+      "detail": "scalar", "reason": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentRemoved": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "detail": "scalar", "discardedBy": "scalar", "harnessStopped": "scalar", "reason": "scalar"
+      "detail": "scalar", "discardedBy": "scalar", "harnessStopped": "scalar", "reason": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentHarnessExited": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
       "commandId": "scalar", "exitCode": "scalar", "remoteArchive": "scalar", "remoteSession": "scalar",
-      "status": "scalar", "stoppedBy": "scalar"
+      "status": "scalar", "stoppedBy": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentWaitOpened": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
       "eventName": "scalar", "label": "scalar", "projectId": "scalar", "subjectKind": "scalar",
-      "subjectRef": "scalar", "targetStates": ["scalar"], "waitId": "scalar"
+      "subjectRef": "scalar", "targetStates": ["scalar"], "waitId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentWaitChanged": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
       "projectId": "scalar", "subjectKind": "scalar", "subjectQualifiedId": "scalar", "subjectRef": "scalar",
-      "subjectState": "scalar", "subjectStateAt": "scalar", "waitId": "scalar"
+      "subjectState": "scalar", "subjectStateAt": "scalar", "waitId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentWaitClosed": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
       "label": "scalar", "matchedEventId": "scalar", "projectId": "scalar", "reason": "scalar",
-      "state": "scalar", "waitId": "scalar"
+      "state": "scalar", "waitId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentActivityChanged": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "activity": "scalar", "at": "scalar", "projectId": "scalar", "waitingSince": "scalar"
+      "activity": "scalar", "at": "scalar", "projectId": "scalar", "waitingSince": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "AgentAttentionChanged": {
       "agentId": "scalar", "repositoryId": "scalar", "workId": "scalar", "workspaceId": "scalar",
-      "code": "scalar", "projectId": "scalar", "reason": "scalar", "since": "scalar", "waitId": "scalar"
+      "code": "scalar", "projectId": "scalar", "reason": "scalar", "since": "scalar", "waitId": "scalar",
+      "repoName": "scalar", "workQualifiedId": "scalar"
     },
     "WorkspaceStarted": {
-      "repositoryId": "scalar", "workspaceId": "scalar"
+      "repositoryId": "scalar", "workspaceId": "scalar",
+      "repoName": "scalar"
     },
     "WorkspaceFailed": {
-      "repositoryId": "scalar", "runtimeError": "scalar", "workspaceId": "scalar"
+      "repositoryId": "scalar", "runtimeError": "scalar", "workspaceId": "scalar",
+      "repoName": "scalar"
     },
     "WorkspaceStopped": {
       "affectedAgentIds": ["scalar"], "reason": "scalar", "repositoryId": "scalar", "stoppedBy": "scalar",
-      "workspaceId": "scalar"
+      "workspaceId": "scalar",
+      "repoName": "scalar"
     },
     "WorkspaceRemoved": {
-      "reason": "scalar", "repositoryId": "scalar", "workspaceId": "scalar"
+      "reason": "scalar", "repositoryId": "scalar", "workspaceId": "scalar",
+      "repoName": "scalar"
     },
     "DeskWaitClosed": {
       "closedAt": "scalar", "eventName": "scalar", "label": "scalar", "matchedEventId": "scalar",
@@ -615,7 +638,8 @@
       "agentId": "scalar", "workId": "scalar", "workspaceId": "scalar",
       "cacheCreationTokens": "scalar", "cacheReadTokens": "scalar", "inputTokens": "scalar",
       "messages": "scalar", "model": "scalar", "outputTokens": "scalar", "projectId": "scalar",
-      "sessionId": "scalar"
+      "sessionId": "scalar",
+      "workQualifiedId": "scalar"
     }
   }
 }
