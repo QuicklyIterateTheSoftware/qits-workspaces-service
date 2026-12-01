@@ -48,6 +48,7 @@ public class AgentWaitLookupMatchTest {
   @Inject AgentWaitRepository waitRows;
   @Inject FakeAgentWaitingReporter reporter;
   @Inject RecordingLifecycleAnnouncer announced;
+  @Inject AgentService agentService;
 
   /** {@code qits wait ci-run}'s shape: the run ending either way. */
   private static EventSelection runEnds(String runId) {
@@ -355,31 +356,44 @@ public class AgentWaitLookupMatchTest {
     }
   }
 
+  /**
+   * The pass's {@code askedAfter} against a lookup that committed after the pass selected the wait
+   * (qits-2508), staged step by step on this thread: each step starts once the previous lookup has
+   * returned, and {@code resolveSubject} returns only after its write committed. It runs between
+   * scheduler passes (qits-2964): any door that wakes an agent kicks a pass, and every pass looks
+   * up the due waits — this one, once backdated, the oldest of them — so a pass in flight was a
+   * third caller that looked it up first and left the staged lookup nothing to ask.
+   */
   @Test
   void aPassThatSelectedAWaitBeforeAnotherLookupCommittedDoesNotAskAgain() {
     UUID id = agent();
     String run = UUID.randomUUID().toString();
     resolver.answer(run, new WaitSubjectResolver.Resolved(run, null, "RUNNING", Instant.now(), null));
     try {
-      AgentWaitDto wait = waits.create(id, null, runEnds(run), null);
-      UUID waitId = UUID.fromString(wait.id());
-      assertEquals(1, resolver.lookupsOf(run).size());
-      backdate(waitId);
+      agentService.betweenPasses(
+          () -> {
+            AgentWaitDto wait = waits.create(id, null, runEnds(run), null);
+            UUID waitId = UUID.fromString(wait.id());
+            assertEquals(1, resolver.lookupsOf(run).size());
+            backdate(waitId);
 
-      // The pass selects it (findOpenDue) and has not got to it yet…
-      Instant seen = waitRow(wait.id()).subjectResolvedAt;
-      // …when another caller looks it up and commits…
-      assertTrue(waits.resolveSubject(waitId));
-      assertEquals(2, resolver.lookupsOf(run).size());
-      // …so the pass, entering after that, does not ask again (qits-2508).
-      assertFalse(waits.resolveSubject(waitId, AgentWaits.askedAfter(seen)));
-      assertEquals(2, resolver.lookupsOf(run).size(), resolver.lookupsOf(run).toString());
+            // The pass selects it (findOpenDue) and has not got to it yet…
+            Instant seen = waitRow(wait.id()).subjectResolvedAt;
+            // …when another caller looks it up and commits…
+            assertTrue(waits.resolveSubject(waitId));
+            assertEquals(2, resolver.lookupsOf(run).size());
+            // …so the pass, entering after that commit, does not ask again (qits-2508).
+            assertFalse(waits.resolveSubject(waitId, AgentWaits.askedAfter(seen)));
+            assertEquals(2, resolver.lookupsOf(run).size(), resolver.lookupsOf(run).toString());
 
-      // With nothing in between, the pass's lookup is a lookup.
-      backdate(waitId);
-      assertTrue(waits.resolveSubject(waitId, AgentWaits.askedAfter(waitRow(wait.id()).subjectResolvedAt)));
-      assertEquals(3, resolver.lookupsOf(run).size());
-      assertEquals(AgentWaitState.OPEN, waitRow(wait.id()).state);
+            // With nothing in between, the pass's lookup is a lookup.
+            backdate(waitId);
+            assertTrue(
+                waits.resolveSubject(waitId, AgentWaits.askedAfter(waitRow(wait.id()).subjectResolvedAt)));
+            assertEquals(3, resolver.lookupsOf(run).size());
+            assertEquals(AgentWaitState.OPEN, waitRow(wait.id()).state);
+            return null;
+          });
     } finally {
       resolver.forget(run);
     }
