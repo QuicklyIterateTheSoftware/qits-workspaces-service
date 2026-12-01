@@ -24,9 +24,9 @@ public record AgentStopped(
     String repositoryId,
     String by,
     String previous,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentStopped {
@@ -44,7 +44,7 @@ public record AgentStopped(
       String by,
       String previous,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, by, previous, occurredAt, null, null);
+    this(null, agentId, workId, workspaceId, repositoryId, by, previous, null, null, occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -57,6 +57,6 @@ public record AgentStopped(
       String by,
       String previous,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, by, previous, occurredAt, null, null);
+    this(eventId, agentId, workId, workspaceId, repositoryId, by, previous, null, null, occurredAt);
   }
 }

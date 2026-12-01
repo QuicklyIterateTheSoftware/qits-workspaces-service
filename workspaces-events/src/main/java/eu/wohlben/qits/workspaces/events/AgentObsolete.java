@@ -34,9 +34,9 @@ public record AgentObsolete(
     String branch,
     String version,
     String commitSha,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentObsolete {
@@ -55,7 +55,18 @@ public record AgentObsolete(
       String version,
       String commitSha,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, branch, version, commitSha, occurredAt, null, null);
+    this(
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        branch,
+        version,
+        commitSha,
+        null,
+        null,
+        occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -69,6 +80,17 @@ public record AgentObsolete(
       String version,
       String commitSha,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, branch, version, commitSha, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        branch,
+        version,
+        commitSha,
+        null,
+        null,
+        occurredAt);
   }
 }

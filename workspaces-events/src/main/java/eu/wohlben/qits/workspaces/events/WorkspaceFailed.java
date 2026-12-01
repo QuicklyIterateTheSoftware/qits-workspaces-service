@@ -16,8 +16,8 @@ public record WorkspaceFailed(
     String workspaceId,
     String repositoryId,
     String runtimeError,
-    Instant occurredAt,
-    String repoName)
+    String repoName,
+    Instant occurredAt)
     implements QitsEvent {
 
   public WorkspaceFailed {
@@ -32,7 +32,7 @@ public record WorkspaceFailed(
       String repositoryId,
       String runtimeError,
       Instant occurredAt) {
-    this(null, workspaceId, repositoryId, runtimeError, occurredAt, null);
+    this(null, workspaceId, repositoryId, runtimeError, null, occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName} left out. */
@@ -42,6 +42,6 @@ public record WorkspaceFailed(
       String repositoryId,
       String runtimeError,
       Instant occurredAt) {
-    this(eventId, workspaceId, repositoryId, runtimeError, occurredAt, null);
+    this(eventId, workspaceId, repositoryId, runtimeError, null, occurredAt);
   }
 }

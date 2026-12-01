@@ -22,9 +22,9 @@ public record AgentNudged(
     String repositoryId,
     int nudgeCount,
     String reason,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   /** No block on the item: carry on, declare a wait, or block it. */
@@ -48,7 +48,17 @@ public record AgentNudged(
       int nudgeCount,
       String reason,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, nudgeCount, reason, occurredAt, null, null);
+    this(
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        nudgeCount,
+        reason,
+        null,
+        null,
+        occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -61,6 +71,16 @@ public record AgentNudged(
       int nudgeCount,
       String reason,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, nudgeCount, reason, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        nudgeCount,
+        reason,
+        null,
+        null,
+        occurredAt);
   }
 }

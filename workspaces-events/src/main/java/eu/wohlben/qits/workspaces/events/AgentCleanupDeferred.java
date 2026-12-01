@@ -48,9 +48,9 @@ public record AgentCleanupDeferred(
     String repositoryId,
     String reason,
     String detail,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   /** The work item is not closed. */
@@ -107,7 +107,7 @@ public record AgentCleanupDeferred(
       String reason,
       String detail,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, reason, detail, occurredAt, null, null);
+    this(null, agentId, workId, workspaceId, repositoryId, reason, detail, null, null, occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -120,6 +120,16 @@ public record AgentCleanupDeferred(
       String reason,
       String detail,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, reason, detail, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        reason,
+        detail,
+        null,
+        null,
+        occurredAt);
   }
 }

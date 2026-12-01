@@ -23,9 +23,9 @@ public record AgentStarted(
     String commandId,
     boolean launched,
     boolean resumed,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentStarted {
@@ -44,7 +44,18 @@ public record AgentStarted(
       boolean launched,
       boolean resumed,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, commandId, launched, resumed, occurredAt, null, null);
+    this(
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        launched,
+        resumed,
+        null,
+        null,
+        occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -58,6 +69,17 @@ public record AgentStarted(
       boolean launched,
       boolean resumed,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, commandId, launched, resumed, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        launched,
+        resumed,
+        null,
+        null,
+        occurredAt);
   }
 }

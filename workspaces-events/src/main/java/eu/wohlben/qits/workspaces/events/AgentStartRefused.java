@@ -18,9 +18,9 @@ public record AgentStartRefused(
     String workspaceId,
     String repositoryId,
     String detail,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentStartRefused {
@@ -37,7 +37,7 @@ public record AgentStartRefused(
       String repositoryId,
       String detail,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, detail, occurredAt, null, null);
+    this(null, agentId, workId, workspaceId, repositoryId, detail, null, null, occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -49,6 +49,6 @@ public record AgentStartRefused(
       String repositoryId,
       String detail,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, detail, occurredAt, null, null);
+    this(eventId, agentId, workId, workspaceId, repositoryId, detail, null, null, occurredAt);
   }
 }

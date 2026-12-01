@@ -37,9 +37,9 @@ public record AgentHarnessExited(
     String stoppedBy,
     String remoteSession,
     String remoteArchive,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   /** Stopped by the daemon removing the agent. */
@@ -91,7 +91,9 @@ public record AgentHarnessExited(
         stoppedBy,
         remoteSession,
         remoteArchive,
-        occurredAt, null, null);
+        null,
+        null,
+        occurredAt);
   }
 
   /**
@@ -108,7 +110,18 @@ public record AgentHarnessExited(
       Integer exitCode,
       String stoppedBy,
       Instant occurredAt) {
-    this(agentId, workId, workspaceId, repositoryId, commandId, status, exitCode, stoppedBy, null, null, occurredAt);
+    this(
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        status,
+        exitCode,
+        stoppedBy,
+        null,
+        null,
+        occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -125,6 +138,20 @@ public record AgentHarnessExited(
       String remoteSession,
       String remoteArchive,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, commandId, status, exitCode, stoppedBy, remoteSession, remoteArchive, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        status,
+        exitCode,
+        stoppedBy,
+        remoteSession,
+        remoteArchive,
+        null,
+        null,
+        occurredAt);
   }
 }

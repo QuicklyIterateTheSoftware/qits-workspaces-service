@@ -22,9 +22,9 @@ public record AgentActivityChanged(
     String activity,
     String waitingSince,
     String at,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentActivityChanged {
@@ -44,8 +44,7 @@ public record AgentActivityChanged(
       Instant waitingSince,
       Instant at) {
     this(
-        null, agentId, workId, workspaceId, repositoryId, projectId, activity,
-        waitingSince == null ? null : waitingSince.toString(), at.toString(), at, null, null);
+        null, agentId, workId, workspaceId, repositoryId, projectId, activity, waitingSince == null ? null : waitingSince.toString(), at.toString(), null, null, at);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -60,6 +59,18 @@ public record AgentActivityChanged(
       String waitingSince,
       String at,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, projectId, activity, waitingSince, at, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        activity,
+        waitingSince,
+        at,
+        null,
+        null,
+        occurredAt);
   }
 }

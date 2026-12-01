@@ -29,9 +29,9 @@ public record AgentWaitOpened(
     String subjectKind,
     String subjectRef,
     List<String> targetStates,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentWaitOpened {
@@ -56,8 +56,21 @@ public record AgentWaitOpened(
       List<String> targetStates,
       Instant occurredAt) {
     this(
-        null, agentId, workId, workspaceId, repositoryId, projectId, waitId, label, eventName,
-        subjectKind, subjectRef, targetStates, occurredAt, null, null);
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        waitId,
+        label,
+        eventName,
+        subjectKind,
+        subjectRef,
+        targetStates,
+        null,
+        null,
+        occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -75,6 +88,21 @@ public record AgentWaitOpened(
       String subjectRef,
       List<String> targetStates,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, projectId, waitId, label, eventName, subjectKind, subjectRef, targetStates, occurredAt, null, null);
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        waitId,
+        label,
+        eventName,
+        subjectKind,
+        subjectRef,
+        targetStates,
+        null,
+        null,
+        occurredAt);
   }
 }

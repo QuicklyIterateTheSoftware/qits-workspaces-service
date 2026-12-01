@@ -51,9 +51,9 @@ public record AgentPlaced(
     String workId,
     String workspaceId,
     String repositoryId,
-    Instant occurredAt,
     String repoName,
-    String workQualifiedId)
+    String workQualifiedId,
+    Instant occurredAt)
     implements QitsEvent {
 
   public AgentPlaced {
@@ -69,7 +69,7 @@ public record AgentPlaced(
       String workspaceId,
       String repositoryId,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, occurredAt, null, null);
+    this(null, agentId, workId, workspaceId, repositoryId, null, null, occurredAt);
   }
 
   /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
@@ -80,6 +80,6 @@ public record AgentPlaced(
       String workspaceId,
       String repositoryId,
       Instant occurredAt) {
-    this(eventId, agentId, workId, workspaceId, repositoryId, occurredAt, null, null);
+    this(eventId, agentId, workId, workspaceId, repositoryId, null, null, occurredAt);
   }
 }
