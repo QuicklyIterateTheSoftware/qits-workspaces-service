@@ -29,6 +29,8 @@ import eu.wohlben.qits.workspaces.events.WorkspaceStopped;
 import eu.wohlben.qits.workspaces.persistence.AgentWorktreeRepository;
 import eu.wohlben.qits.workspaces.persistence.LegacyPlacementRepository;
 import eu.wohlben.qits.workspaces.persistence.WorkspaceRepository;
+import io.quarkus.arc.Arc;
+import io.quarkus.arc.ManagedContext;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -39,6 +41,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.AfterEach;
@@ -159,9 +167,8 @@ public class WorkspaceTargetPlacementTest {
     assertNotNull(row.leaseId);
     assertNull(row.targetId, "a QUEUED lease has no target");
     assertEquals(FakeTargetPlacement.WAITING, row.runtimeError);
-    assertEquals(1, commissioner.tokensMinted().size());
-    FakeCredentialCommissioner.MintedToken minted = commissioner.tokensMinted().get(0);
-    assertEquals(created.id.longValue(), minted.rowId());
+    assertEquals(1, commissioner.tokensMintedFor(created.id).size());
+    FakeCredentialCommissioner.MintedToken minted = commissioner.tokensMintedFor(created.id).get(0);
     assertEquals(List.of(), minted.gitRefs());
     assertEquals(minted.token().tokenId(), row.commissionedTokenId);
 
@@ -248,11 +255,10 @@ public class WorkspaceTargetPlacementTest {
     assertTrue(row.runtimeError.startsWith("TARGET_REFUSED: "), row.runtimeError);
     assertNull(row.leaseId);
     assertNull(row.commissionedTokenId, "the token minted for it is given back");
-    assertEquals(
-        List.of(commissioner.tokensMinted().get(commissioner.tokensMinted().size() - 1)
-            .token().tokenId()),
-        commissioner.tokensDeleted().subList(commissioner.tokensDeleted().size() - 1,
-            commissioner.tokensDeleted().size()));
+    List<FakeCredentialCommissioner.MintedToken> minted = commissioner.tokensMintedFor(created.id);
+    assertTrue(
+        commissioner.tokensDeleted().contains(minted.get(minted.size() - 1).token().tokenId()),
+        commissioner.tokensDeleted().toString());
   }
 
   /** qits-system not answering is a moment: 409, and the row is as it was. */
@@ -530,7 +536,7 @@ public class WorkspaceTargetPlacementTest {
     assertEquals(WorkspaceRuntimeStatus.QUEUED, restarted.runtimeStatus);
     assertNotNull(restarted.leaseId);
     assertFalse(queued.leaseId.equals(restarted.leaseId), "a new lease");
-    assertEquals(2, commissioner.tokensMinted().size(), "one token per lease");
+    assertEquals(2, commissioner.tokensMintedFor(created.id).size(), "one token per lease");
     assertEquals(
         List.of("the container exited, so its lease ends", "retired by a new start"),
         placement.endReasons(queued.leaseId),
@@ -1178,7 +1184,83 @@ public class WorkspaceTargetPlacementTest {
     assertEquals(WorkspaceRuntimeStatus.QUEUED, row.runtimeStatus);
     assertNotNull(row.leaseId);
     assertFalse(queued.leaseId.equals(row.leaseId));
-    assertEquals(2, commissioner.tokensMinted().size());
+    assertEquals(2, commissioner.tokensMintedFor(created.id).size());
+  }
+
+  /**
+   * Two starts of one row at once (qits-2979): the second gives back the token the first stored
+   * and stores its own, while the first's lease request, composed with the first token, is in
+   * flight. The first must not record that lease: its container would hold a deleted token. It ends
+   * it, and the second's lease, which carries the token the row holds, is the row's.
+   */
+  @Test
+  public void aStartWhoseTokenASecondStartReplacedDoesNotRecordItsLease() throws Exception {
+    String repoId = repo();
+    Workspace created = stoppedTargetRow(repoId, "two-starts");
+    CountDownLatch secondAsking = new CountDownLatch(1);
+    CountDownLatch firstDone = new CountDownLatch(1);
+    ExecutorService second = Executors.newSingleThreadExecutor();
+    AtomicReference<Future<?>> secondStart = new AtomicReference<>();
+    try {
+      placement.onCreate(
+          () -> {
+            placement.onCreate(
+                () -> {
+                  secondAsking.countDown();
+                  awaitLatch(firstDone);
+                });
+            secondStart.set(
+                second.submit(
+                    () -> {
+                      ManagedContext request = Arc.container().requestContext();
+                      request.activate();
+                      try {
+                        workspaceService.beginEnsureContainer(created.id);
+                      } finally {
+                        request.terminate();
+                      }
+                    }));
+            awaitLatch(secondAsking);
+          });
+
+      workspaceService.beginEnsureContainer(created.id);
+      firstDone.countDown();
+      secondStart.get().get(AWAIT_MILLIS, TimeUnit.MILLISECONDS);
+    } finally {
+      firstDone.countDown();
+      second.shutdownNow();
+    }
+
+    List<FakeCredentialCommissioner.MintedToken> minted = commissioner.tokensMintedFor(created.id);
+    assertEquals(3, minted.size(), "the create's, then one per start");
+    WorkspaceToken first = minted.get(1).token();
+    WorkspaceToken secondToken = minted.get(2).token();
+    assertTrue(commissioner.tokensDeleted().contains(first.tokenId()), "the second gave it back");
+    Workspace row = read(created.id);
+    assertEquals(WorkspaceRuntimeStatus.QUEUED, row.runtimeStatus);
+    assertEquals(secondToken.tokenId(), row.commissionedTokenId);
+    assertEquals(
+        secondToken.token(),
+        placement.request(row.leaseId).spec().env().get("QITS_TOKEN"),
+        "the recorded lease carries the token the row holds, not a deleted one");
+    List<UUID> asked =
+        placement.calls().stream()
+            .filter(call -> call.startsWith("end:"))
+            .map(call -> UUID.fromString(call.substring("end:".length())))
+            .toList();
+    assertEquals(1, asked.size(), "the lease nobody holds is ended: " + placement.calls());
+    assertFalse(asked.get(0).equals(row.leaseId));
+    assertEquals(
+        first.token(), placement.request(asked.get(0)).spec().env().get("QITS_TOKEN"));
+  }
+
+  private static void awaitLatch(CountDownLatch latch) {
+    try {
+      assertTrue(latch.await(AWAIT_MILLIS, TimeUnit.MILLISECONDS), "the other start got there");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
   }
 
   @Test
@@ -1282,7 +1364,7 @@ public class WorkspaceTargetPlacementTest {
             });
     placement.targets(
         List.of(new TargetPlacement.Target(UUID.randomUUID(), "localhost", null, null)));
-    int mintedBefore = commissioner.tokensMinted().size();
+    int mintedBefore = commissioner.tokensMintedFor(created.id).size();
 
     workspaceService.beginEnsureContainer(created.id);
 
@@ -1294,7 +1376,8 @@ public class WorkspaceTargetPlacementTest {
     assertNull(waiting.leaseId);
     assertNull(waiting.commissionedTokenId);
     assertEquals(0, creates(created.id), "no lease is asked for");
-    assertEquals(mintedBefore, commissioner.tokensMinted().size(), "and no token minted");
+    assertEquals(
+        mintedBefore, commissioner.tokensMintedFor(created.id).size(), "and no token minted");
 
     workspaceService.startWaitingLegacyRows();
     assertEquals(0, creates(created.id), "a retry with still no target waits on");

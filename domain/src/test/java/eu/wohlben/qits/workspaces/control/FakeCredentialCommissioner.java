@@ -95,6 +95,16 @@ public class FakeCredentialCommissioner implements CredentialCommissioner {
     return List.copyOf(tokensMinted);
   }
 
+  /**
+   * The tokens minted for {@code rowId}, in order. A test counts these, not {@link #tokensMinted}:
+   * this bean is shared by every test in the module and only {@link #reset} between them, and a
+   * start that runs off the caller's thread (the agent scheduler's pass, its slot starter) can mint
+   * for an earlier test's row after that reset (qits-2979).
+   */
+  public List<MintedToken> tokensMintedFor(long rowId) {
+    return tokensMinted.stream().filter(minted -> minted.rowId() == rowId).toList();
+  }
+
   /** Every token id deleted, in order. */
   public List<String> tokensDeleted() {
     return List.copyOf(tokensDeleted);
