@@ -82,7 +82,7 @@
         <!-- The v7 id generator, qits-2910. -->
         <qits.id-core.version>2026.1130.221817</qits.id-core.version>
         <qits.auth-core.version>2026.1129.90331</qits.auth-core.version>
-        <qits.containers-client.version>2026.1130.53805</qits.containers-client.version>
+        <qits.containers-client.version>2026.1201.131027</qits.containers-client.version>
         <!-- CallerServerFilter/CallerClientFilter: jandex-indexed filters that record inbound
              X-Qits-Caller as the qits.caller span attribute and stamp it on outgoing REST-client
              calls. Also published by qits-integrations-quarkus. -->
