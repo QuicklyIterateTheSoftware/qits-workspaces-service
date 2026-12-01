@@ -206,7 +206,7 @@ public class WorkspaceService {
   long provisionConnectTimeoutMs;
 
   /** How long, once a daemon is live, to wait for its terminal Provisioned/ProvisionFailed. */
-  @ConfigProperty(name = "qits.workspace.provision.timeout-ms", defaultValue = "600000")
+  @ConfigProperty(name = "qits.workspace.provision.timeout-ms", defaultValue = "2700000")
   long provisionTimeoutMs;
 
   /**
