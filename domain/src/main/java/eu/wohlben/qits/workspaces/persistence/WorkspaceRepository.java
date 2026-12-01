@@ -331,14 +331,28 @@ public class WorkspaceRepository implements PanacheRepository<Workspace> {
    * TARGET row that names no lease and holds a token — STOPPED or FAILED, QUEUED waiting for its
    * legacy target, or RUNNING/PROVISIONING with no lease, whose container is gone (qits-1592) — so a
    * stop or a second start in between changes nothing: answers 0 or 1.
+   *
+   * <p>The token it holds has to be {@code tokenId}, the one the lease's spec was composed with
+   * (qits-2979): a second start of the row gives that token back and stores its own while this
+   * start's request is in flight, and a lease recorded then would run a container on a deleted
+   * token. A null {@code tokenId} records nothing.
    */
   public int recordLease(
-      Long id, UUID leaseId, UUID targetId, String detail, String adoptedVolume, Instant queuedAt) {
+      Long id,
+      UUID leaseId,
+      UUID targetId,
+      String detail,
+      String adoptedVolume,
+      Instant queuedAt,
+      String tokenId) {
+    if (tokenId == null) {
+      return 0;
+    }
     return update(
         "leaseId = ?1, targetId = ?2, runtimeStatus = ?3, runtimeError = ?4, adoptedVolume = ?5,"
             + " queuedAt = ?6, oomKills = null, oomScope = null where id = ?7 and status = ?8 and"
             + " placement = ?9 and runtimeStatus in ?10 and leaseId is null and commissionedTokenId"
-            + " is not null",
+            + " = ?11",
         leaseId,
         targetId,
         WorkspaceRuntimeStatus.QUEUED,
@@ -353,6 +367,7 @@ public class WorkspaceRepository implements PanacheRepository<Workspace> {
             WorkspaceRuntimeStatus.FAILED,
             WorkspaceRuntimeStatus.QUEUED,
             WorkspaceRuntimeStatus.RUNNING,
-            WorkspaceRuntimeStatus.PROVISIONING));
+            WorkspaceRuntimeStatus.PROVISIONING),
+        tokenId);
   }
 }

@@ -108,8 +108,8 @@ public class DirectWorkspaceTokenTest {
 
     workspaceService.ensureContainer(rowId);
 
-    assertEquals(1, commissioner.tokensMinted().size(), "one token for the one container");
-    FakeCredentialCommissioner.MintedToken minted = commissioner.tokensMinted().get(0);
+    assertEquals(1, commissioner.tokensMintedFor(rowId).size(), "one token for the one container");
+    FakeCredentialCommissioner.MintedToken minted = commissioner.tokensMintedFor(rowId).get(0);
     assertEquals(rowId.longValue(), minted.rowId());
     assertEquals(CredentialCommissioner.ADMIN_CONTEXT_KIND, minted.contextKind());
     assertEquals(FakeRepositoryLookup.PROJECT_ID, minted.projectId(), "scoped to its project");
@@ -139,7 +139,8 @@ public class DirectWorkspaceTokenTest {
     assertTrue(refused.getMessage().contains("QITS_DOMAIN"), refused.getMessage());
     assertTrue(refused.getMessage().contains("public edge"), refused.getMessage());
     assertFalse(containers.exists(containerOf(rowId)), "no container is started");
-    assertEquals(List.of(), commissioner.tokensMinted(), "no commission reached the issuer");
+    assertEquals(
+        List.of(), commissioner.tokensMintedFor(rowId), "no commission reached the issuer");
     assertEquals(List.of(), commissioner.agentTokensMinted());
     assertEquals(List.of(), commissioner.liveClientIds(), "and no client was commissioned");
     Workspace row = read(rowId);
@@ -163,7 +164,8 @@ public class DirectWorkspaceTokenTest {
     workspaceService.deleteContainer(rowId);
     assertThrows(DomainException.class, () -> workspaceService.ensureContainer(rowId));
 
-    assertEquals(1, commissioner.tokensMinted().size(), "the refused provision minted nothing");
+    assertEquals(
+        1, commissioner.tokensMintedFor(rowId).size(), "the refused provision minted nothing");
     assertEquals(List.of(tokenId), commissioner.tokensDeleted());
     assertEquals(List.of(), commissioner.liveTokenIds());
     assertFalse(read(rowId).holdsToken());
@@ -179,7 +181,7 @@ public class DirectWorkspaceTokenTest {
     workspaceService.ensureContainer(rowId);
 
     assertTrue(containers.exists(containerOf(rowId)), "nothing to refuse without an issuer");
-    assertEquals(List.of(), commissioner.tokensMinted());
+    assertEquals(List.of(), commissioner.tokensMintedFor(rowId));
     Workspace row = read(rowId);
     assertFalse(row.holdsToken());
     assertNull(row.boundSubject(), "so it binds nobody");
@@ -196,7 +198,7 @@ public class DirectWorkspaceTokenTest {
     workspaceService.ensureContainer(rowId);
 
     assertEquals(tokenId, read(rowId).commissionedTokenId, "a resume re-presents the same spec");
-    assertEquals(1, commissioner.tokensMinted().size(), "and mints nothing new");
+    assertEquals(1, commissioner.tokensMintedFor(rowId).size(), "and mints nothing new");
     assertEquals(List.of(), commissioner.tokensDeleted());
   }
 

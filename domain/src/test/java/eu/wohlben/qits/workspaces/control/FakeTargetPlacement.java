@@ -75,6 +75,16 @@ public class FakeTargetPlacement implements TargetPlacement {
     onList = hook;
   }
 
+  private volatile Runnable onCreate;
+
+  /**
+   * The next {@link #create} runs {@code hook} first, once, while that start's request is in flight
+   * — the moment a second start of the same row runs (qits-2979). The hook may install the next.
+   */
+  public void onCreate(Runnable hook) {
+    onCreate = hook;
+  }
+
   /** What {@link #targets()} answers. */
   public void targets(List<Target> answer) {
     targets = List.copyOf(answer);
@@ -183,11 +193,17 @@ public class FakeTargetPlacement implements TargetPlacement {
     endsAtOnce = false;
     targets = List.of();
     onList = null;
+    onCreate = null;
   }
 
   @Override
   public Lease create(LeaseRequest request) {
     calls.add("create:" + request.rowId());
+    Runnable hook = onCreate;
+    if (hook != null) {
+      onCreate = null;
+      hook.run();
+    }
     failIfUnreachable();
     LeaseRefused refused = refusal;
     if (refused != null) {

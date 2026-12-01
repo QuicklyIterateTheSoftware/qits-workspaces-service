@@ -3469,10 +3469,12 @@ public class WorkspaceService {
                         lease.targetId(),
                         truncate(lease.detail()),
                         adopted,
-                        Instant.now()));
+                        Instant.now(),
+                        current.commissionedTokenId));
     if (recorded == 0) {
       // Something else moved the row between the read and the write: a stop, a second start, a
-      // resolution. This lease is nobody's.
+      // resolution, or a second start that replaced the token this lease's spec carries
+      // (qits-2979). This lease is nobody's.
       LOG.infof(
           "Workspace %s/%s moved while its lease %s was asked for; the lease is ended",
           row.repositoryId, row.workspaceId, lease.id());
