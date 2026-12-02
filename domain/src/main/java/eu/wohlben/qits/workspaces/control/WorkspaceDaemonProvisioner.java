@@ -73,7 +73,7 @@ public interface WorkspaceDaemonProvisioner {
    * reason}, so the provision thread returns now instead of at the provision timeout (qits-1076).
    *
    * <p>The caller is a stop or a container delete landing in a start's clone window. Before this, the
-   * start sat in its await for up to {@code qits.workspace.provision.timeout-ms} (45 minutes) and
+   * start sat in its await for up to {@code qits.workspace.provision.timeout-ms} (then 45 minutes) and
    * then — reading the timeout as a broken daemon — removed the container the person had just
    * paused. The await's caller is what decides that a released outcome means "stopped" rather than
    * "failed"; this only wakes it.

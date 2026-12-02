@@ -153,7 +153,7 @@ public class TargetLeaseStates {
   @ConfigProperty(name = "qits.workspace.provision.connect-timeout-ms", defaultValue = "30000")
   long provisionConnectTimeoutMs;
 
-  @ConfigProperty(name = "qits.workspace.provision.timeout-ms", defaultValue = "2700000")
+  @ConfigProperty(name = "qits.workspace.provision.timeout-ms", defaultValue = "900000")
   long provisionTimeoutMs;
 
   /**
