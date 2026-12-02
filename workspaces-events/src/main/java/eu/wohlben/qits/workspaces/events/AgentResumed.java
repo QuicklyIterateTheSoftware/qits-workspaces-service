@@ -20,6 +20,8 @@ public record AgentResumed(
     String workspaceId,
     String repositoryId,
     String reason,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -43,6 +45,18 @@ public record AgentResumed(
       String repositoryId,
       String reason,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, reason, occurredAt);
+    this(null, agentId, workId, workspaceId, repositoryId, reason, null, null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentResumed(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String reason,
+      Instant occurredAt) {
+    this(eventId, agentId, workId, workspaceId, repositoryId, reason, null, null, occurredAt);
   }
 }

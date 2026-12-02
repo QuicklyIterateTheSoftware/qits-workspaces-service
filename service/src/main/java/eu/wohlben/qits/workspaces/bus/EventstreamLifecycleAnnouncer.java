@@ -64,6 +64,9 @@ public class EventstreamLifecycleAnnouncer implements LifecycleAnnouncer {
 
   @Inject QitsEventBus bus;
 
+  /** Fills each event's readable twins before it is published (qits-2953). */
+  @Inject EventTwins twins;
+
   private final ExecutorService publisher =
       Executors.newSingleThreadExecutor(
           r -> {
@@ -97,7 +100,7 @@ public class EventstreamLifecycleAnnouncer implements LifecycleAnnouncer {
       requestContext.activate();
     }
     try {
-      bus.publish(event, parent);
+      bus.publish(twins.fill(event), parent);
       if (taken != null) {
         try {
           taken.run();

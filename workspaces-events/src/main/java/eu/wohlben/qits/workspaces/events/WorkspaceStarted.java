@@ -15,6 +15,7 @@ public record WorkspaceStarted(
     UUID eventId,
     String workspaceId,
     String repositoryId,
+    String repoName,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -29,6 +30,15 @@ public record WorkspaceStarted(
       String workspaceId,
       String repositoryId,
       Instant occurredAt) {
-    this(null, workspaceId, repositoryId, occurredAt);
+    this(null, workspaceId, repositoryId, null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName} left out. */
+  public WorkspaceStarted(
+      UUID eventId,
+      String workspaceId,
+      String repositoryId,
+      Instant occurredAt) {
+    this(eventId, workspaceId, repositoryId, null, occurredAt);
   }
 }

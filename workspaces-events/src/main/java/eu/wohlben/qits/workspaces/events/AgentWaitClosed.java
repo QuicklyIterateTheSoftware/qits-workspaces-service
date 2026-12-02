@@ -29,6 +29,8 @@ public record AgentWaitClosed(
     String matchedEventId,
     String label,
     String reason,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -64,8 +66,20 @@ public record AgentWaitClosed(
       String reason,
       Instant occurredAt) {
     this(
-        null, agentId, workId, workspaceId, repositoryId, projectId, waitId, state, matchedEventId,
-        label, reason, occurredAt);
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        waitId,
+        state,
+        matchedEventId,
+        label,
+        reason,
+        null,
+        null,
+        occurredAt);
   }
 
   /** A close that is not {@link #BROKEN}: no label and no reason. */
@@ -82,5 +96,36 @@ public record AgentWaitClosed(
     this(
         agentId, workId, workspaceId, repositoryId, projectId, waitId, state, matchedEventId, null,
         null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentWaitClosed(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String projectId,
+      String waitId,
+      String state,
+      String matchedEventId,
+      String label,
+      String reason,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        waitId,
+        state,
+        matchedEventId,
+        label,
+        reason,
+        null,
+        null,
+        occurredAt);
   }
 }

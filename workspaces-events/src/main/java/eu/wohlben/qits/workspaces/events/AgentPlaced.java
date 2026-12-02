@@ -24,7 +24,13 @@ import java.util.UUID;
  * work item it works on (qits-projects' id), {@code workspaceId} the workspace <em>row</em> id (the
  * number in {@code /workspaces/daemon/<id>}, not the {@code ws-…} name) and {@code repositoryId}
  * the wrapper repository. A field the row does not have at the site — a queued agent's workspace —
- * is absent from the payload, never an explicit null. {@code eventId} is generated when absent and
+ * is absent from the payload, never an explicit null.
+ *
+ * <p><b>The readable twins</b> (epic qits-2909, qits-2953): {@code repoName} beside {@code
+ * repositoryId} and {@code workQualifiedId} beside {@code workId}. The ids stay the machine
+ * identity no screen shows; screens and filters use the twins. The publisher fills them on its way
+ * to the bus ({@code EventTwins}), so a record is built with the ids alone, and a twin it could not
+ * look up is absent. {@code eventId} is generated when absent and
  * travels in the envelope, never in the payload; {@code occurredAt} is when the row was written and
  * rides the envelope alone, because {@code CanonicalJson} excludes everything {@code QitsEvent}
  * declares.
@@ -45,6 +51,8 @@ public record AgentPlaced(
     String workId,
     String workspaceId,
     String repositoryId,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -61,6 +69,17 @@ public record AgentPlaced(
       String workspaceId,
       String repositoryId,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, occurredAt);
+    this(null, agentId, workId, workspaceId, repositoryId, null, null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentPlaced(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      Instant occurredAt) {
+    this(eventId, agentId, workId, workspaceId, repositoryId, null, null, occurredAt);
   }
 }

@@ -30,6 +30,7 @@ public record AgentUsageRecorded(
     long outputTokens,
     long cacheCreationTokens,
     long cacheReadTokens,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -54,7 +55,51 @@ public record AgentUsageRecorded(
       long cacheReadTokens,
       Instant occurredAt) {
     this(
-        null, agentId, workId, workspaceId, projectId, sessionId, model, messages, inputTokens,
-        outputTokens, cacheCreationTokens, cacheReadTokens, occurredAt);
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        projectId,
+        sessionId,
+        model,
+        messages,
+        inputTokens,
+        outputTokens,
+        cacheCreationTokens,
+        cacheReadTokens,
+        null,
+        occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code workQualifiedId} left out. */
+  public AgentUsageRecorded(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String projectId,
+      String sessionId,
+      String model,
+      int messages,
+      long inputTokens,
+      long outputTokens,
+      long cacheCreationTokens,
+      long cacheReadTokens,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        projectId,
+        sessionId,
+        model,
+        messages,
+        inputTokens,
+        outputTokens,
+        cacheCreationTokens,
+        cacheReadTokens,
+        null,
+        occurredAt);
   }
 }

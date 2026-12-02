@@ -25,6 +25,8 @@ public record AgentWaitChanged(
     String subjectQualifiedId,
     String subjectState,
     String subjectStateAt,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -49,8 +51,39 @@ public record AgentWaitChanged(
       Instant subjectStateAt,
       Instant occurredAt) {
     this(
-        null, agentId, workId, workspaceId, repositoryId, projectId, waitId, subjectKind, subjectRef,
-        subjectQualifiedId, subjectState, subjectStateAt == null ? null : subjectStateAt.toString(),
+        null, agentId, workId, workspaceId, repositoryId, projectId, waitId, subjectKind, subjectRef, subjectQualifiedId, subjectState, subjectStateAt == null ? null : subjectStateAt.toString(), null, null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentWaitChanged(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String projectId,
+      String waitId,
+      String subjectKind,
+      String subjectRef,
+      String subjectQualifiedId,
+      String subjectState,
+      String subjectStateAt,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        projectId,
+        waitId,
+        subjectKind,
+        subjectRef,
+        subjectQualifiedId,
+        subjectState,
+        subjectStateAt,
+        null,
+        null,
         occurredAt);
   }
 }

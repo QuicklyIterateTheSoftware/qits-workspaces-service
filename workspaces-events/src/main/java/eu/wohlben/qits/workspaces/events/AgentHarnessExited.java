@@ -37,6 +37,8 @@ public record AgentHarnessExited(
     String stoppedBy,
     String remoteSession,
     String remoteArchive,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -89,6 +91,8 @@ public record AgentHarnessExited(
         stoppedBy,
         remoteSession,
         remoteArchive,
+        null,
+        null,
         occurredAt);
   }
 
@@ -106,6 +110,48 @@ public record AgentHarnessExited(
       Integer exitCode,
       String stoppedBy,
       Instant occurredAt) {
-    this(agentId, workId, workspaceId, repositoryId, commandId, status, exitCode, stoppedBy, null, null, occurredAt);
+    this(
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        status,
+        exitCode,
+        stoppedBy,
+        null,
+        null,
+        occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentHarnessExited(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String commandId,
+      String status,
+      Integer exitCode,
+      String stoppedBy,
+      String remoteSession,
+      String remoteArchive,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        commandId,
+        status,
+        exitCode,
+        stoppedBy,
+        remoteSession,
+        remoteArchive,
+        null,
+        null,
+        occurredAt);
   }
 }

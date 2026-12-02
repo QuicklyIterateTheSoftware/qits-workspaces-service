@@ -22,6 +22,8 @@ public record AgentNudged(
     String repositoryId,
     int nudgeCount,
     String reason,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -46,6 +48,39 @@ public record AgentNudged(
       int nudgeCount,
       String reason,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, nudgeCount, reason, occurredAt);
+    this(
+        null,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        nudgeCount,
+        reason,
+        null,
+        null,
+        occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentNudged(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      int nudgeCount,
+      String reason,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        nudgeCount,
+        reason,
+        null,
+        null,
+        occurredAt);
   }
 }

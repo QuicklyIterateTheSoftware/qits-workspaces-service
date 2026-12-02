@@ -313,6 +313,13 @@ public class WorkspaceProvisionIT {
     to(
         StoryPeers.PROJECTS,
         StoryPeers.posted("/projects/api/work/" + StoryTarget.WORK_ID + "/agent-waiting", 404));
+    // The lifecycle events' readable twins (epic qits-2909, qits-2953): before an event goes on the
+    // bus the publisher looks up its work item's qualified id (and its repository's name, which is
+    // the registry read above). The story's qits-projects does not know the item: a 404, and the
+    // event goes out without the twin.
+    to(
+        StoryPeers.PROJECTS,
+        StoryPeers.label("GET", "/projects/api/work/" + StoryTarget.WORK_ID, 404));
 
     // The git host: the mirror's advertisement and pack read behind the workspace read. Nothing is
     // written: no branch is created up front any more.
@@ -373,13 +380,13 @@ public class WorkspaceProvisionIT {
         StoryPeers.EVENTS,
         StoryPeers.label("PUT", StoryPeers.EVENTS_PATH + java.util.UUID.randomUUID(), 201));
 
-    // EIGHTEEN across four planes: three doors, one registry read, one agent-waiting relay
-    // (qits-1274), two git reads, one workspace token, one machine token, three container calls,
+    // NINETEEN across four planes: three doors, one registry read, one agent-waiting relay
+    // (qits-1274), one work-item read for the events' twins (qits-2953), two git reads, one workspace token, one machine token, three container calls,
     // one event publish, one dial and four frames. The count is
     // what would notice a peer call creeping into a path that is supposed to be finished — a status
     // poll after the ensure, say, which the design deliberately does not make because the wait is
     // on the socket instead.
-    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, PROVISIONED_SLUG, 18);
+    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, PROVISIONED_SLUG, 19);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG,
         PROVISIONED_SLUG,

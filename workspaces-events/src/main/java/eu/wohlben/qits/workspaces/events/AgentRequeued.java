@@ -28,6 +28,8 @@ public record AgentRequeued(
     String repositoryId,
     String reason,
     String detail,
+    String repoName,
+    String workQualifiedId,
     Instant occurredAt)
     implements QitsEvent {
 
@@ -52,6 +54,29 @@ public record AgentRequeued(
       String reason,
       String detail,
       Instant occurredAt) {
-    this(null, agentId, workId, workspaceId, repositoryId, reason, detail, occurredAt);
+    this(null, agentId, workId, workspaceId, repositoryId, reason, detail, null, null, occurredAt);
+  }
+
+  /** The shape before the readable twins (qits-2953): {@code repoName, workQualifiedId} left out. */
+  public AgentRequeued(
+      UUID eventId,
+      String agentId,
+      String workId,
+      String workspaceId,
+      String repositoryId,
+      String reason,
+      String detail,
+      Instant occurredAt) {
+    this(
+        eventId,
+        agentId,
+        workId,
+        workspaceId,
+        repositoryId,
+        reason,
+        detail,
+        null,
+        null,
+        occurredAt);
   }
 }
