@@ -196,6 +196,23 @@ public class WorkspaceDaemonRegistry
   @ConfigProperty(name = "qits.workspace.agent-activity.ended-ttl-ms", defaultValue = "1800000")
   long endedTtlMs;
 
+  /**
+   * How long a provision may go without a word from its daemon before it is given up (qits-3001):
+   * no streamed clone output, no log line. A provision that keeps reporting is slow, not dead, so
+   * only silence ends it, once the await's floor ({@code qits.workspace.provision.timeout-ms}) has
+   * passed. Since qits-workspace-daemon streams git's own progress through every fetch, ten
+   * minutes of silence means a dead transfer or a dead daemon.
+   */
+  @ConfigProperty(name = "qits.workspace.provision.idle-timeout-ms", defaultValue = "600000")
+  long provisionIdleTimeoutMs;
+
+  /**
+   * The hard ceiling on one provision however much it reports (qits-3001), so a clone that crawls
+   * forever still ends. Never below the floor.
+   */
+  @ConfigProperty(name = "qits.workspace.provision.max-ms", defaultValue = "10800000")
+  long provisionMaxMs;
+
   /** How long a {@link #readConfig} waits for the live daemon's {@link ConfigView} reply. */
   @ConfigProperty(name = "qits.workspace.config.describe-timeout-ms", defaultValue = "10000")
   long configDescribeTimeoutMs;
@@ -367,8 +384,13 @@ public class WorkspaceDaemonRegistry
       case Heartbeat ignored -> {
         /* liveness only — the open socket is the signal */
       }
-      case DaemonLog log ->
-          LOG.infof("[workspace-daemon %s] %s: %s", workspaceId, log.level(), log.message());
+      case DaemonLog log -> {
+        LOG.infof("[workspace-daemon %s] %s: %s", workspaceId, log.level(), log.message());
+        PendingProvision provisioning = provisions.get(workspaceId);
+        if (provisioning != null) {
+          provisioning.progressed();
+        }
+      }
       case CommandChunk chunk -> {
         if (DaemonProtocol.PROVISION_CORRELATION_ID.equals(chunk.correlationId())) {
           streamProvisionOutput(workspaceId, chunk);
@@ -893,7 +915,11 @@ public class WorkspaceDaemonRegistry
    */
   private void streamProvisionOutput(Long workspaceId, CommandChunk chunk) {
     PendingProvision pending = provisions.get(workspaceId);
-    if (pending == null || pending.onLine == null) {
+    if (pending == null) {
+      return;
+    }
+    pending.progressed();
+    if (pending.onLine == null) {
       return; // no awaiter (yet) — provision output is best-effort UI, the exit is what matters
     }
     for (String line : chunk.text().split("\n", -1)) {
@@ -1059,15 +1085,12 @@ public class WorkspaceDaemonRegistry
       if (!pending.future.isDone() && abandoned.getAsBoolean()) {
         return Optional.of(ProvisionResult.failed(STOPPED_WHILE_PROVISIONING));
       }
-      return Optional.of(pending.future.get(provisionTimeout.toMillis(), TimeUnit.MILLISECONDS));
-    } catch (TimeoutException e) {
-      // Live but silent past the deadline: fail (the caller removes the container + marks FAILED —
-      // no fallback, the daemon owns a possibly half-populated /workspace).
       return Optional.of(
-          ProvisionResult.failed(
-              "workspace-daemon did not finish provisioning within "
-                  + provisionTimeout.toSeconds()
-                  + "s"));
+          awaitProgressing(
+              pending,
+              provisionTimeout,
+              Duration.ofMillis(provisionIdleTimeoutMs),
+              Duration.ofMillis(provisionMaxMs)));
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return Optional.of(ProvisionResult.failed("interrupted while awaiting provisioning"));
@@ -1075,6 +1098,56 @@ public class WorkspaceDaemonRegistry
       return Optional.of(ProvisionResult.failed(String.valueOf(e.getCause())));
     } finally {
       provisions.remove(workspaceId, pending);
+    }
+  }
+
+  /**
+   * Waits for the provision's outcome for as long as its daemon keeps reporting (qits-3001). It is
+   * given up only once {@code floor} has passed AND nothing arrived from the daemon for {@code
+   * idle}, or once {@code cap} has passed regardless. A flat deadline failed a qits-qits clone that
+   * was still moving: about 70 submodules, one of them a 27-minute fetch, so every slot was removed
+   * at the deadline and its agent started from zero in the next. The floor keeps the old flat wait
+   * as a minimum for a daemon that streams nothing during a fetch.
+   *
+   * <p>On a deadline the caller removes the container and marks the row FAILED — no fallback, the
+   * daemon owns a possibly half-populated /workspace.
+   */
+  static ProvisionResult awaitProgressing(
+      PendingProvision pending, Duration floor, Duration idle, Duration cap)
+      throws InterruptedException, ExecutionException {
+    long start = System.nanoTime();
+    long floorEnd = start + floor.toNanos();
+    long capEnd = start + Math.max(cap.toNanos(), floor.toNanos());
+    while (true) {
+      long now = System.nanoTime();
+      long lastWord = pending.lastProgressNanos;
+      long since = lastWord - start > 0 ? lastWord : start;
+      long idleEnd = since + idle.toNanos();
+      long deadline = Math.max(floorEnd, idleEnd);
+      if (deadline - capEnd > 0) {
+        deadline = capEnd;
+      }
+      if (now - deadline >= 0) {
+        long elapsed = Duration.ofNanos(now - start).toSeconds();
+        if (now - capEnd >= 0) {
+          return ProvisionResult.failed(
+              "workspace-daemon did not finish provisioning within "
+                  + Duration.ofNanos(capEnd - start).toSeconds()
+                  + "s");
+        }
+        return ProvisionResult.failed(
+            "workspace-daemon reported nothing for "
+                + Duration.ofNanos(now - since).toSeconds()
+                + "s and did not finish provisioning within "
+                + elapsed
+                + "s");
+      }
+      try {
+        return pending.future.get(
+            Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - now)), TimeUnit.MILLISECONDS);
+      } catch (TimeoutException e) {
+        // The deadline may have moved while we slept: a progress report pushes it out.
+      }
     }
   }
 
@@ -1276,9 +1349,16 @@ public class WorkspaceDaemonRegistry
    * {@code clone}-segment line sink its streamed output is routed to. Keyed by {@code workspaceId}
    * so it survives a socket reconnect mid-clone.
    */
-  private static final class PendingProvision {
-    private final CompletableFuture<ProvisionResult> future = new CompletableFuture<>();
+  static final class PendingProvision {
+    final CompletableFuture<ProvisionResult> future = new CompletableFuture<>();
     private volatile Consumer<String> onLine;
+
+    /** When the daemon last said anything about this provision (qits-3001), as nanoTime. */
+    volatile long lastProgressNanos = System.nanoTime();
+
+    void progressed() {
+      lastProgressNanos = System.nanoTime();
+    }
   }
 
 }
