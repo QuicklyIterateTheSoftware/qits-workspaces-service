@@ -28,6 +28,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -60,6 +61,9 @@ import java.util.Optional;
  *       ({@code GET /idp/jwks}). One tenant guards the REST doors and the daemon control socket
  *       alike. No class of this source tree makes either call, so {@code OutboundCallsGuardTest}
  *       holds the two rows to the shipped tenant configuration instead.
+ *   <li>{@link IdpUserNames} (epic qits-2909, qits-2953) — the people's usernames ({@code GET
+ *       /idp/api/user-subjects}) with the {@code qits} bearer, read when an {@code AgentStopped}
+ *       stopped by a person is published, to fill its {@code byName}.
  * </ul>
  *
  * <p><b>The Basic pair is the state's.</b> qits-idp's doors take HTTP Basic, and its verification
@@ -77,6 +81,10 @@ public final class IdpContract {
   static final String SIGNING_KEY = "a published signing key";
   static final String NO_TOKEN = "no commissioned token with the given id";
   static final String PEER_CALLER = "a service client calling its peers";
+
+  /** The qits-idp state that records a {@code qits:system} bearer listing the people (qits-2999). */
+  static final String A_PERSON_LISTED_BY_A_SERVICE_CLIENT =
+      "a person, listed by a service client calling with its bearer";
 
   /** Where the quarkus-oidc tenant reads the discovery document, under auth-server-url. */
   static final String DISCOVERY_PATH = "/idp/.well-known/openid-configuration";
@@ -335,6 +343,31 @@ public final class IdpContract {
                                     .pushingNothing());
                     assertRecordedToken(
                         AGENT_TOKEN_PUSHING_NOTHING, issued.tokenId(), issued.subject());
+                  }),
+              // --- the people's names (epic qits-2909, qits-2953) -----------------------------
+              // A person's stop names them: AgentStopped's byName is their username, read through
+              // the real IdpUserNames over the real client with the qits:system bearer.
+              ContractRow.of(
+                  Trigger.operation("stopAgent"),
+                  A_PERSON_LISTED_BY_A_SERVICE_CLIENT,
+                  "listUserSubjects",
+                  Request.NONE.header("Authorization", BASIC),
+                  List.of("$[*].subject", "$[*].username"),
+                  (url, params) -> {
+                    JsonNode person =
+                        GoldenMasters.json(
+                                GoldenMasters.IDP,
+                                A_PERSON_LISTED_BY_A_SERVICE_CLIENT,
+                                "listUserSubjects")
+                            .get(0);
+                    IdpUserNames names =
+                        IdpUserNames.over(
+                            restClient(url, IdpUserSubjects.class),
+                            () -> Optional.of(params.get("authorization")),
+                            Clock.systemUTC());
+                    assertEquals(
+                        Optional.of(person.path("username").asText()),
+                        names.of(person.path("subject").asText()));
                   })));
 
   private IdpContract() {}

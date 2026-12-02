@@ -3,6 +3,7 @@ package eu.wohlben.qits.workspaces.bus;
 import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.workspaces.control.RepositoryLookup;
 import eu.wohlben.qits.workspaces.control.WorkItemLookup;
+import eu.wohlben.qits.workspaces.wiring.IdpUserNames;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.lang.reflect.Constructor;
@@ -31,6 +32,11 @@ import org.jboss.logging.Logger;
  * through {@link RepositoryLookup}, the work item through {@link WorkItemLookup}, each answer kept
  * for {@link #TTL}. A lookup that fails or finds nothing leaves the twin out, and the event is
  * published anyway; an unknown answer is not kept, so the next event asks again.
+ *
+ * <p><b>{@code byName} beside {@code by}</b> (the caller's principal, {@code AgentStopped}): a
+ * person's UUID subject is named by their qits-idp username, an agent's or service client's {@code
+ * tok-…} id passes through unchanged. {@link IdpUserNames} keeps its own list and pace; a lookup
+ * that fails leaves the name out, and the event is published anyway.
  */
 @ApplicationScoped
 public class EventTwins {
@@ -43,6 +49,8 @@ public class EventTwins {
   @Inject RepositoryLookup repositories;
 
   @Inject WorkItemLookup workItems;
+
+  @Inject IdpUserNames userNames;
 
   Clock clock = Clock.systemUTC();
 
@@ -62,8 +70,10 @@ public class EventTwins {
     Class<?>[] types = new Class<?>[components.length];
     int repoName = -1;
     int workQualifiedId = -1;
+    int byName = -1;
     String repositoryId = null;
     String workId = null;
+    String by = null;
     try {
       for (int i = 0; i < components.length; i++) {
         RecordComponent component = components[i];
@@ -72,6 +82,8 @@ public class EventTwins {
         switch (component.getName()) {
           case "repoName" -> repoName = i;
           case "workQualifiedId" -> workQualifiedId = i;
+          case "byName" -> byName = i;
+          case "by" -> by = values[i] instanceof String s ? s : null;
           case "repositoryId" -> repositoryId = values[i] instanceof String s ? s : null;
           case "workId" -> workId = values[i] instanceof String s ? s : null;
           default -> {}
@@ -89,6 +101,13 @@ public class EventTwins {
         String qualified = held(workQualifiedIds, workId, this::qualifiedId);
         if (qualified != null) {
           values[workQualifiedId] = qualified;
+          changed = true;
+        }
+      }
+      if (byName >= 0 && values[byName] == null && by != null) {
+        String name = userName(by);
+        if (name != null) {
+          values[byName] = name;
           changed = true;
         }
       }
@@ -126,6 +145,15 @@ public class EventTwins {
     }
     cache.put(id, new Held(found.get(), now.plus(TTL)));
     return found.get();
+  }
+
+  private String userName(String subject) {
+    try {
+      return userNames.of(subject).orElse(null);
+    } catch (RuntimeException unreachable) {
+      LOG.debugf("no name for %s: %s", subject, unreachable.toString());
+      return null;
+    }
   }
 
   private Optional<String> repositoryName(String repositoryId) {
