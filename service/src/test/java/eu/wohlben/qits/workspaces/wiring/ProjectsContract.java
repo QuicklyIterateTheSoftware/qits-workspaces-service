@@ -15,6 +15,7 @@ import eu.wohlben.qits.workspaces.control.RepositoryLookup;
 import eu.wohlben.qits.workspaces.control.WaitSubjectResolver;
 import eu.wohlben.qits.workspaces.control.WaitSubjects;
 import eu.wohlben.qits.workspaces.control.WorkFiler;
+import eu.wohlben.qits.workspaces.control.WorkItemBlocker;
 import eu.wohlben.qits.workspaces.control.WorkItemLookup;
 import eu.wohlben.qits.workspaces.error.NotFoundException;
 import eu.wohlben.qits.workspaces.testing.contracts.GoldenMasters;
@@ -65,6 +66,11 @@ import java.util.Map;
  *       ({@link HttpWorkItemLookup}) before anything is written, and once the wait is committed the
  *       item is relayed with {@code reportWorkAgentWaiting}: {@code waiting: true}, cause {@code
  *       Wait}, the labels in {@code waitingOn} and no session.
+ *   <li>{@code AgentService.reconcile} (qits-3007), a schedule — an agent whose workspaces failed to
+ *       provision the same way too often in a row is stopped, and {@link HttpWorkItemBlocker}
+ *       blocks its item with {@code setWorkBlocked}, reading whether it is blocked now; where that
+ *       door refuses this service, it says the reason with {@code addWorkComment}, read by its
+ *       status alone.
  * </ul>
  */
 final class ProjectsContract {
@@ -113,13 +119,27 @@ final class ProjectsContract {
   /** The branch that state's ledger holds; the recording asks for it by name, not by a param. */
   static final String RELEASED_BRANCH = "ticket/qits-9001";
 
+  static final String REPORTED_TICKET = "a reported ticket";
+  static final String SET_WORK_BLOCKED = "setWorkBlocked";
+
+  static final String TICKET_WITH_A_COMMENT = "a ticket with a comment";
+  static final String ADD_WORK_COMMENT = "addWorkComment";
+
+  /** The scheduler's pass, which stops an agent for its provision failures (qits-3007). */
+  static final Trigger RECONCILE = Trigger.schedule("AgentService.reconcile");
+
+  /** What the stop says, on the block and on the fallback comment alike. */
+  static final String STOP_REASON =
+      "Its workspace did not come up 3 times in a row with the same cause";
+
   /** The clients a row drives, each built against the row's mock server. */
   record Clients(
       RepositoryLookup lookup,
       WorkFiler filer,
       AgentWaitingReporter reporter,
       WaitSubjectResolver subjects,
-      WorkItemLookup workItems) {}
+      WorkItemLookup workItems,
+      HttpWorkItemBlocker blocker) {}
 
   /** What the consumer does with the clients for one row, asserting what that code path reads. */
   @FunctionalInterface
@@ -313,6 +333,17 @@ final class ProjectsContract {
         assertEquals(item.path("projectId").asText(), found.projectId());
       };
 
+  /** The stop's block (qits-3007): the item by its qualified id, and blocked now. */
+  private static final Call BLOCK =
+      (clients, params) ->
+          assertEquals(
+              WorkItemBlocker.Outcome.BLOCKED,
+              clients.blocker().block(params.get("qualifiedId"), STOP_REASON));
+
+  /** The stop's fallback comment, where the block is refused. */
+  private static final Call COMMENT =
+      (clients, params) -> clients.blocker().comment(params.get("qualifiedId"), STOP_REASON);
+
   static final List<Case> CASES =
       List.of(
           new Case(
@@ -440,7 +471,23 @@ final class ProjectsContract {
                   .integerType("at", 1234L)
                   .stringType("waitingOn", "release request 42 to end"),
               READS_NOTHING,
-              REPORT_PROJECT_AGENT));
+              REPORT_PROJECT_AGENT),
+          new Case(
+              RECONCILE,
+              REPORTED_TICKET,
+              SET_WORK_BLOCKED,
+              new PactDslJsonBody()
+                  .booleanValue("blocked", true)
+                  .stringType("reason", STOP_REASON),
+              List.of("$.block.blocked"),
+              BLOCK),
+          new Case(
+              RECONCILE,
+              TICKET_WITH_A_COMMENT,
+              ADD_WORK_COMMENT,
+              new PactDslJsonBody().stringType("body", "Blocked: " + STOP_REASON),
+              READS_NOTHING,
+              COMMENT));
 
   private ProjectsContract() {}
 

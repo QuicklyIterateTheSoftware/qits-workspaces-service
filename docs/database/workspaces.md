@@ -102,6 +102,9 @@ erDiagram
     boolean pending_compact "not null"
     text pending_text
     instant placed_at
+    text provision_failure_cause
+    text provision_failure_slots
+    int provision_failures "not null"
     instant queued_at
     instant removed_at
     string repository_id "not null"

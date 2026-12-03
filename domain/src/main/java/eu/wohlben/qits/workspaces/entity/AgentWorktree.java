@@ -186,6 +186,22 @@ public class AgentWorktree extends PanacheEntityBase implements CausedRow {
   public Instant startRefusedAt;
 
   /**
+   * The provision failures in a row with the same cause (qits-3007, {@code V44}): workspaces this
+   * agent was placed in that never came up. A start the daemon accepts clears it, and so does the
+   * stop at {@code qits.workspace.agent.provision-failure-limit}.
+   */
+  @Column(name = "provision_failures", nullable = false)
+  public int provisionFailures;
+
+  /** The cause {@link #provisionFailures} counts, normalised ({@code ProvisionFailures#cause}). */
+  @Column(name = "provision_failure_cause", columnDefinition = "text")
+  public String provisionFailureCause;
+
+  /** The workspace rows those failures were in, comma-separated, newest last. */
+  @Column(name = "provision_failure_slots", columnDefinition = "text")
+  public String provisionFailureSlots;
+
+  /**
    * The workspace where a start of this agent was last accepted, so where its worktree lives
    * (qits-1233, {@code V26}); null while no start was recorded. An agent never leaves a FAILED
    * workspace that holds its worktree.
