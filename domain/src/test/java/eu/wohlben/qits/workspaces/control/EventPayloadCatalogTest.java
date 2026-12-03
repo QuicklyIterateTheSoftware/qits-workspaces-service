@@ -69,7 +69,7 @@ class EventPayloadCatalogTest {
     assertTrue(
         reason.startsWith(
             "EntityTransitioned carries no field 'entities[].state'; did you mean 'entities[].status'?"
-                + " The fields of 'entities[]': archetype, changedBy, entityId,"),
+                + " The fields of 'entities[]': archetype, changedBy, changedByName, entityId,"),
         reason);
   }
 

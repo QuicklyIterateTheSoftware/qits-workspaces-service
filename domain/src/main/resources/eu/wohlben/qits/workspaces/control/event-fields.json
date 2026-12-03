@@ -27,7 +27,8 @@
     "On 2026-11-27 (qits-2707): qits-observability's telemetry events (ErrorIssueOpened, ErrorIssueRegressed).",
     "An event named nowhere here is refused (qits-1964): a new event needs its entry before a wait can name it.",
     "On 2026-12-01 (epic qits-2909): the readable twins, qits-workspaces' repoName and workQualifiedId (qits-2953) and qits-system's TargetLeaseChanged targetName (qits-2956).",
-    "On 2026-12-02 (epic qits-2909): AgentStopped's byName (qits-2953) and qits-network-access's PeerRegistered ownerName and targetName (qits-2958)."
+    "On 2026-12-02 (epic qits-2909): AgentStopped's byName (qits-2953) and qits-network-access's PeerRegistered ownerName and targetName (qits-2958).",
+    "On 2026-12-03 (epic qits-2909): qits-projects' readable twins (qits-2952): changedByName (IdeaCreated, IdeaUpdated, IdeaArchived, IdeaUnarchived, EntityCommented, EntityTransitioned entities[]), movedByName (ReleaseRequestSourceMoved), authorNames (ApprovalRequirementChanged), qualifiedId (EntityCommented, EntityTransitioned entities[]) and parentQualifiedId (EntityTransitioned entities[])."
   ],
   "events": {
     "BuildStatusChanged": {
@@ -103,11 +104,14 @@
         {
           "archetype": "scalar",
           "changedBy": "scalar",
+          "changedByName": "scalar",
           "entityId": "scalar",
           "number": "scalar",
           "parentId": "scalar",
+          "parentQualifiedId": "scalar",
           "position": "scalar",
           "projectId": "scalar",
+          "qualifiedId": "scalar",
           "slug": "scalar",
           "status": "scalar",
           "statusBefore": "scalar",
@@ -121,12 +125,14 @@
       "author": "scalar",
       "authorAgentOf": "scalar",
       "changedBy": "scalar",
+      "changedByName": "scalar",
       "commentId": "scalar",
       "commentedAt": "scalar",
       "entityId": "scalar",
       "mentions": ["scalar"],
       "number": "scalar",
       "projectId": "scalar",
+      "qualifiedId": "scalar",
       "title": "scalar"
     },
     "BranchDeliveryChanged": {
@@ -178,6 +184,7 @@
       "minted": "scalar",
       "movedAt": "scalar",
       "movedBy": "scalar",
+      "movedByName": "scalar",
       "projectId": "scalar",
       "reason": "scalar",
       "repoId": "scalar",
@@ -188,6 +195,7 @@
     "ApprovalRequirementChanged": {
       "admits": ["scalar"],
       "authors": ["scalar"],
+      "authorNames": ["scalar"],
       "changedAt": "scalar",
       "excludesAuthors": "scalar",
       "mergedSha": "scalar",
@@ -243,6 +251,7 @@
       "archived": "scalar",
       "changedAt": "scalar",
       "changedBy": "scalar",
+      "changedByName": "scalar",
       "ideaId": "scalar",
       "projectId": "scalar",
       "status": "scalar",
@@ -254,6 +263,7 @@
       "archived": "scalar",
       "changedAt": "scalar",
       "changedBy": "scalar",
+      "changedByName": "scalar",
       "ideaId": "scalar",
       "projectId": "scalar",
       "status": "scalar",
@@ -265,6 +275,7 @@
       "archived": "scalar",
       "changedAt": "scalar",
       "changedBy": "scalar",
+      "changedByName": "scalar",
       "ideaId": "scalar",
       "projectId": "scalar",
       "status": "scalar",
@@ -276,6 +287,7 @@
       "archived": "scalar",
       "changedAt": "scalar",
       "changedBy": "scalar",
+      "changedByName": "scalar",
       "ideaId": "scalar",
       "projectId": "scalar",
       "status": "scalar",
