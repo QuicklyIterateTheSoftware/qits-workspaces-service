@@ -27,6 +27,7 @@ import eu.wohlben.qits.workspaces.events.AgentNudged;
 import eu.wohlben.qits.workspaces.events.AgentObsolete;
 import eu.wohlben.qits.workspaces.events.AgentRemoved;
 import eu.wohlben.qits.workspaces.events.AgentRequeued;
+import eu.wohlben.qits.workspaces.events.AgentStopped;
 import eu.wohlben.qits.workspaces.events.AgentResumed;
 import eu.wohlben.qits.workspaces.events.AgentStarted;
 import eu.wohlben.qits.workspaces.events.AgentYielded;
@@ -73,6 +74,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class AgentServiceTest {
 
   @Inject FakeAgentWaitingReporter reporter;
+
+  @Inject FakeWorkItemBlocker blocker;
 
   @Inject AgentService service;
   @Inject AgentWorktreeRepository agents;
@@ -1808,6 +1811,126 @@ public class AgentServiceTest {
     assertEquals(AgentRunState.QUEUED, held.runState, "a runner that keeps failing is not hammered");
     assertNull(held.workspaceId);
     assertTrue(held.startRefusal.contains("failure 2 in a row"), held.startRefusal);
+  }
+
+  /** {@link #failedSlot()} with the given runtime error. */
+  private Long failedSlot(String error) {
+    Long slot = failedSlot();
+    QuarkusTransaction.requiringNew().run(() -> workspaces.findById(slot).runtimeError = error);
+    return slot;
+  }
+
+  /** The agent placed, RUNNING, in {@code slot}, as a placement would leave it. */
+  private void placeIn(UUID id, Long slot) {
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              AgentWorktree row = agents.findById(id);
+              row.workspaceId = slot;
+              row.runState = AgentRunState.RUNNING;
+            });
+  }
+
+  @Test
+  void anAgentWhoseWorkspacesKeepFailingTheSameWayIsStoppedAndItsItemBlocked() {
+    // qits-3007 (qits-3001): two agents were requeued through 25+ slots that each failed the same
+    // way, and their items read PROVISIONING for nine hours. The slots fail as a provision deadline
+    // forced short leaves them: FAILED, with the runner's sentence.
+    UUID id = agentIn(null, true, AgentRunState.QUEUED);
+    createdAgents.add(id);
+    String agentId = id.toString();
+    String workId = row(agentId).workId;
+    List<Long> tried = new ArrayList<>();
+    for (int failure = 1; failure <= 3; failure++) {
+      Long slot =
+          failedSlot("Workspace ws-" + failure + "abc did not finish provisioning within 60" + failure + "s");
+      tried.add(slot);
+      placeIn(id, slot);
+      service.reconcile();
+      AgentWorktree after = row(agentId);
+      assertNotEquals(slot, after.workspaceId, "taken out of the slot that never came up");
+      if (failure < 3) {
+        assertEquals(failure, after.provisionFailures, "counted on the row");
+        assertTrue(blocker.blocksFor(workId).isEmpty(), "not blocked before the limit");
+      }
+    }
+
+    AgentWorktree stopped = row(agentId);
+    assertEquals(AgentRunState.STOPPED, stopped.runState, "not queued for a fourth slot");
+    assertNull(stopped.workspaceId);
+    assertEquals(0, stopped.provisionFailures, "a restart starts it with a fresh count");
+    assertTrue(stopped.startRefusal.contains("3 times in a row"), stopped.startRefusal);
+    for (Long slot : tried) {
+      assertTrue(stopped.startRefusal.contains("workspace " + slot), stopped.startRefusal);
+    }
+
+    List<FakeWorkItemBlocker.Block> blocks = blocker.blocksFor(workId);
+    assertEquals(1, blocks.size(), "its item is blocked, once");
+    assertTrue(blocks.get(0).reason().contains("did not finish provisioning"), blocks.get(0).reason());
+    assertTrue(blocks.get(0).reason().contains("workspace " + tried.get(0)), blocks.get(0).reason());
+    List<AgentStopped> stops = announced.of(AgentStopped.class, e -> e.agentId().equals(agentId));
+    assertEquals(1, stops.size());
+    assertEquals(AgentService.PROVISION_FAILURES_BY, stops.get(0).by());
+
+    // No further slot: the scheduler never places a STOPPED agent.
+    service.reconcile();
+    service.reconcile();
+    AgentWorktree still = row(agentId);
+    assertEquals(AgentRunState.STOPPED, still.runState);
+    assertNull(still.workspaceId);
+    assertEquals(1, blocker.blocksFor(workId).size());
+
+    // A person's restart gives it a fresh count: one more failure queues it again.
+    service.restart(id, "dev");
+    Long again = failedSlot("Workspace ws-9abc did not finish provisioning within 600s");
+    placeIn(id, again);
+    service.reconcile();
+    AgentWorktree requeued = row(agentId);
+    assertNotEquals(AgentRunState.STOPPED, requeued.runState);
+    assertEquals(1, requeued.provisionFailures);
+  }
+
+  @Test
+  void aDifferentCauseStartsTheCountAgain() {
+    // qits-3007: only failures in a row with the same cause add up to a stop.
+    UUID id = agentIn(null, true, AgentRunState.QUEUED);
+    createdAgents.add(id);
+    String agentId = id.toString();
+    for (String error :
+        List.of(
+            "no workspace-daemon dialed home within 30000ms",
+            "no workspace-daemon dialed home within 30000ms",
+            "the clone of the wrapper failed: connection reset")) {
+      placeIn(id, failedSlot(error));
+      service.reconcile();
+    }
+
+    AgentWorktree row = row(agentId);
+    assertNotEquals(AgentRunState.STOPPED, row.runState);
+    assertEquals(1, row.provisionFailures);
+    assertEquals("the clone of the wrapper failed: connection reset", row.provisionFailureCause);
+    assertTrue(blocker.blocksFor(row.workId).isEmpty());
+  }
+
+  @Test
+  void manyProvisionFailuresOfOneCauseForARepositoryRaiseOneErrorAnHour() {
+    // qits-3007: the requeue loop is itself a signal, one ERROR per repository, cause and hour.
+    String repository = "alarm-" + UUID.randomUUID();
+    Instant now = Instant.parse("2026-12-01T10:00:00Z");
+    for (int i = 0; i < 4; i++) {
+      assertFalse(service.noteProvisionFailure(repository, "cause", now.plusSeconds(i)));
+    }
+    assertTrue(service.noteProvisionFailure(repository, "cause", now.plusSeconds(4)), "the 5th");
+    assertFalse(service.noteProvisionFailure(repository, "cause", now.plusSeconds(5)), "once");
+    assertFalse(
+        service.noteProvisionFailure(repository, "another cause", now.plusSeconds(6)),
+        "counted per cause");
+    for (int i = 0; i < 4; i++) {
+      assertFalse(
+          service.noteProvisionFailure(repository, "cause", now.plusSeconds(7200 + i)),
+          "the window starts again");
+    }
+    assertTrue(service.noteProvisionFailure(repository, "cause", now.plusSeconds(7204)));
   }
 
   @Test

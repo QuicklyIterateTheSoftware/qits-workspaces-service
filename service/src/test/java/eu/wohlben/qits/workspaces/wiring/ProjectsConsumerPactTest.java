@@ -55,7 +55,8 @@ public class ProjectsConsumerPactTest {
                             filerAgainst(mockServer.getUrl()),
                             reporterAgainst(mockServer.getUrl()),
                             subjectsAgainst(mockServer.getUrl()),
-                            workItemsAgainst(mockServer.getUrl())),
+                            workItemsAgainst(mockServer.getUrl()),
+                            blockerAgainst(mockServer.getUrl())),
                         GoldenMasters.params(row.state()));
                 return null;
               });
@@ -145,6 +146,23 @@ public class ProjectsConsumerPactTest {
             .baseUri(java.net.URI.create(baseUrl))
             .build(ProjectsWorkItems.class);
     return lookup;
+  }
+
+  /** The shipped {@link HttpWorkItemBlocker} with the real generated client, and no bearer (qits-3007). */
+  static HttpWorkItemBlocker blockerAgainst(String baseUrl) {
+    HttpWorkItemBlocker blocker = new HttpWorkItemBlocker();
+    blocker.projectsBearer =
+        new IdpProjectsBearer() {
+          @Override
+          public java.util.Optional<String> authorization() {
+            return java.util.Optional.empty();
+          }
+        };
+    blocker.door =
+        io.quarkus.rest.client.reactive.QuarkusRestClientBuilder.newBuilder()
+            .baseUri(java.net.URI.create(baseUrl))
+            .build(ProjectsWorkBlocks.class);
+    return blocker;
   }
 
   private static String describe(PactVerificationResult result) {

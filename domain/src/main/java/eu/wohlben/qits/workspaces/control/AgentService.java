@@ -483,6 +483,42 @@ public class AgentService {
   private final Map<UUID, Requeued> requeued = new ConcurrentHashMap<>();
 
   /**
+   * How many provision failures in a row, with the same cause, an agent is requeued through before
+   * it is STOPPED and its item blocked instead (qits-3007). Zero or negative: requeued forever, as
+   * before.
+   */
+  @ConfigProperty(name = "qits.workspace.agent.provision-failure-limit", defaultValue = "3")
+  int provisionFailureLimit;
+
+  /**
+   * How many provision failures of one cause for one repository, within {@link
+   * #provisionFailureAlarmWindow}, log one ERROR — which qits-observability folds into an error
+   * issue (qits-3007, qits-2538). Zero or negative: never.
+   */
+  @ConfigProperty(name = "qits.workspace.provision-failure-alarm.count", defaultValue = "5")
+  int provisionFailureAlarmCount;
+
+  /** The window {@link #provisionFailureAlarmCount} is counted in, and re-armed after. */
+  @ConfigProperty(name = "qits.workspace.provision-failure-alarm.window", defaultValue = "PT1H")
+  Duration provisionFailureAlarmWindow;
+
+  /** What blocks the item of an agent stopped for its provision failures. Absent: nothing is. */
+  @Inject Instance<WorkItemBlocker> workBlocker;
+
+  /** The principal an agent stopped for its provision failures is stopped by (qits-3007). */
+  static final String PROVISION_FAILURES_BY = "qits-workspaces";
+
+  /**
+   * The provision failures per repository and cause within {@link #provisionFailureAlarmWindow}
+   * (qits-3007), and when each key last raised its ERROR. In memory: the signal is about the last
+   * hour, which a restart loses little of.
+   */
+  private final Map<String, java.util.Deque<Instant>> provisionFailuresByCause =
+      new ConcurrentHashMap<>();
+
+  private final Map<String, Instant> provisionAlarmedAt = new ConcurrentHashMap<>();
+
+  /**
    * The STOPPED or FAILED slots a pass asked to start for an agent with a turn to hear (qits-2265),
    * by workspace row id, under {@link #requeued}'s backoff: the first ask is made at once, and one
    * that left the row STOPPED (refused, or qits-system could not be asked) or that failed again (no
@@ -2869,33 +2905,68 @@ public class AgentService {
    * the reason is stored as its start refusal for its view to show. The empty FAILED slot is then
    * retired by {@link #removeEmptyWorkspaces}, and {@link #slotsOf} never offers it again. A second
    * failure in a row waits before the agent is placed again ({@link #requeued}).
+   *
+   * <p>Counted on the row (qits-3007): failures in a row with the same cause ({@link
+   * ProvisionFailures#cause}). The {@link #provisionFailureLimit}-th is not requeued: the agent is
+   * STOPPED and its item blocked ({@link #stopForProvisionFailures}), where it used to be queued for
+   * slot after slot, forever, while its item read PROVISIONING.
    */
   private void requeueFromFailed(AgentWorktree agent, Workspace workspace) {
-    boolean taken =
-        QuarkusTransaction.requiringNew()
-            .call(
-                () -> {
-                  AgentWorktree row = agents.findById(agent.id);
-                  if (row == null || !Objects.equals(row.workspaceId, workspace.id)) {
-                    return false;
-                  }
-                  row.workspaceId = null;
-                  row.runState = AgentRunState.QUEUED;
-                  unplaced(row);
-                  row.queuedAt = Instant.now();
-                  return true;
-                });
-    started.remove(agent.id);
-    if (!taken) {
-      return;
-    }
-    Instant now = Instant.now();
-    Requeued again =
-        requeued.merge(agent.id, new Requeued(1, now), (before, first) -> again(before, now));
     String why =
         workspace.runtimeError == null || workspace.runtimeError.isBlank()
             ? "it failed to start"
             : workspace.runtimeError;
+    String cause = ProvisionFailures.cause(workspace.runtimeError);
+    // [0] the count, [1] the slots tried, or null when the row moved on: the write below is the
+    // only one that decides between QUEUED and STOPPED (qits-3007).
+    Object[] taken =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  AgentWorktree row =
+                      agents
+                          .findByIdOptional(
+                              agent.id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                          .orElse(null);
+                  if (row == null || !Objects.equals(row.workspaceId, workspace.id)) {
+                    return null;
+                  }
+                  int times =
+                      ProvisionFailures.next(
+                          row.provisionFailures, row.provisionFailureCause, cause);
+                  String slots =
+                      ProvisionFailures.slots(row.provisionFailureSlots, times > 1, workspace.id);
+                  row.workspaceId = null;
+                  unplaced(row);
+                  if (provisionFailureLimit > 0 && times >= provisionFailureLimit) {
+                    row.runState = AgentRunState.STOPPED;
+                    // A restart, a person's prompt or a dispatch of the item starts it afresh.
+                    row.provisionFailures = 0;
+                    row.provisionFailureCause = null;
+                    row.provisionFailureSlots = null;
+                  } else {
+                    row.runState = AgentRunState.QUEUED;
+                    row.queuedAt = Instant.now();
+                    row.provisionFailures = times;
+                    row.provisionFailureCause = cause;
+                    row.provisionFailureSlots = slots;
+                  }
+                  return new Object[] {times, slots};
+                });
+    started.remove(agent.id);
+    if (taken == null) {
+      return;
+    }
+    int times = (Integer) taken[0];
+    String slots = (String) taken[1];
+    Instant now = Instant.now();
+    noteProvisionFailure(agent.repositoryId, cause, now);
+    if (provisionFailureLimit > 0 && times >= provisionFailureLimit) {
+      stopForProvisionFailures(agent, workspace, why, times, slots, now);
+      return;
+    }
+    Requeued again =
+        requeued.merge(agent.id, new Requeued(1, now), (before, first) -> again(before, now));
     String detail =
         "Workspace "
             + workspace.id
@@ -2916,6 +2987,95 @@ public class AgentService {
             detail,
             now));
     recordRefusal(workspace.id, agent, detail);
+  }
+
+  /**
+   * The agent's {@code times}-th workspace in a row failed the same way (qits-3007): it is STOPPED,
+   * not queued, so no further slot is made for it, and nothing but a restart, a person's prompt or
+   * a dispatch of its item starts it again. The stop is announced as {@link AgentStopped} by {@link
+   * #PROVISION_FAILURES_BY}, its start refusal names the cause and the slots tried, and its work
+   * item is blocked with the same sentence ({@link WorkItemBlocker}), which lands on the item's
+   * thread. A block that fails is logged and left: the agent stays stopped all the same.
+   */
+  private void stopForProvisionFailures(
+      AgentWorktree agent, Workspace workspace, String why, int times, String slots, Instant now) {
+    requeued.remove(agent.id);
+    pendingSince.remove(agent.id);
+    String reason =
+        "Its workspace did not come up "
+            + times
+            + " times in a row with the same cause ("
+            + why
+            + "); slots tried: "
+            + ProvisionFailures.describeSlots(slots)
+            + ". The agent is stopped rather than queued for another workspace: fix the cause, then"
+            + " restart the agent or dispatch the item again.";
+    LOG.warnf(
+        "Agent %s of work item %s is STOPPED after %d provision failures in a row: %s",
+        agent.id, agent.workId, Integer.valueOf(times), reason);
+    audit(agent, "stopped", PROVISION_FAILURES_BY, agent.runState, AgentRunState.STOPPED);
+    announce(
+        new AgentStopped(
+            agent.id.toString(),
+            agent.workId,
+            idOf(workspace.id),
+            agent.repositoryId,
+            PROVISION_FAILURES_BY,
+            agent.runState.name(),
+            now));
+    recordRefusal(workspace.id, agent, reason);
+    if (workBlocker.isResolvable()) {
+      try {
+        WorkItemBlocker.Outcome outcome = workBlocker.get().block(agent.workId, reason);
+        LOG.infof("Work item %s of agent %s: %s", agent.workId, agent.id, outcome);
+      } catch (RuntimeException e) {
+        LOG.warnf(
+            e,
+            "Agent %s is STOPPED after %d provision failures, but its work item %s could not be"
+                + " blocked",
+            agent.id,
+            Integer.valueOf(times),
+            agent.workId);
+      }
+    }
+    settled(require(agent.id));
+  }
+
+  /**
+   * One provision failure of {@code cause} for {@code repositoryId}, toward the requeue loop's own
+   * signal (qits-3007): the {@link #provisionFailureAlarmCount}-th within {@link
+   * #provisionFailureAlarmWindow} logs one ERROR, which becomes an error issue in qits-observability;
+   * it is not logged again for that repository and cause until the window has passed. Answers
+   * whether this one logged it.
+   */
+  boolean noteProvisionFailure(String repositoryId, String cause, Instant now) {
+    if (provisionFailureAlarmCount <= 0) {
+      return false;
+    }
+    String key = repositoryId + " | " + cause;
+    Instant since = now.minus(provisionFailureAlarmWindow);
+    int count;
+    java.util.Deque<Instant> seen =
+        provisionFailuresByCause.computeIfAbsent(key, k -> new java.util.ArrayDeque<>());
+    synchronized (seen) {
+      seen.addLast(now);
+      while (!seen.isEmpty() && seen.peekFirst().isBefore(since)) {
+        seen.pollFirst();
+      }
+      count = seen.size();
+    }
+    if (count < provisionFailureAlarmCount) {
+      return false;
+    }
+    Instant last = provisionAlarmedAt.get(key);
+    if (last != null && last.isAfter(since)) {
+      return false;
+    }
+    provisionAlarmedAt.put(key, now);
+    LOG.errorf(
+        "Workspaces of repository %s failed to provision %d times within %s, each time: %s",
+        repositoryId, Integer.valueOf(count), provisionFailureAlarmWindow, cause);
+    return true;
   }
 
   /**
@@ -2996,6 +3156,10 @@ public class AgentService {
                   }
                   // Under the row's lock, so a stop that follows removes it after this put.
                   started.put(agent.id, workspace.id);
+                  // Its workspace came up (qits-3007): no failure in a row is left to count.
+                  row.provisionFailures = 0;
+                  row.provisionFailureCause = null;
+                  row.provisionFailureSlots = null;
                   row.commandId = answer.commandId() == null ? row.commandId : answer.commandId();
                   row.sessionId = answer.sessionId() == null ? row.sessionId : answer.sessionId();
                   row.startedWorkspaceId = workspace.id;

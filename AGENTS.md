@@ -2155,7 +2155,10 @@ backend of one component stay apart. Pact V4. Three test classes in `service/…
   wait's subject up: `getProjectReleaseRequest` in `a project with release requests in every state`
   and `getWork` in `a bug ticket in detail`, through `HttpWaitSubjectResolver`. `createProjectAgentWait`
   (qits-2596) reads the item with `getWork` (id, qualified id, archetype, project) and relays it with
-  `reportWorkAgentWaiting` (no `sessionId`). The class javadoc traces each one from the call
+  `reportWorkAgentWaiting` (no `sessionId`). The schedule `AgentService.reconcile` (qits-3007)
+  blocks the item of an agent stopped for its provision failures with `setWorkBlocked` in `a
+  reported ticket`, falling back to `addWorkComment` in `a ticket with a comment` where the block is
+  refused (`HttpWorkItemBlocker`). The class javadoc traces each one from the call
   site up; renaming an `operationId` renames a trigger in the pact.
 - `ProjectsConsumerPactTest` — a real `HttpRepositoryLookup` with the real generated REST clients
   against a pact-jvm mock server, one mock server per row. **A `@QuarkusTest`, by necessity**: the
