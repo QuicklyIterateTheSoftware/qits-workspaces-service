@@ -28,7 +28,8 @@
     "An event named nowhere here is refused (qits-1964): a new event needs its entry before a wait can name it.",
     "On 2026-12-01 (epic qits-2909): the readable twins, qits-workspaces' repoName and workQualifiedId (qits-2953) and qits-system's TargetLeaseChanged targetName (qits-2956).",
     "On 2026-12-02 (epic qits-2909): AgentStopped's byName (qits-2953) and qits-network-access's PeerRegistered ownerName and targetName (qits-2958).",
-    "On 2026-12-03 (epic qits-2909): qits-projects' readable twins (qits-2952): changedByName (IdeaCreated, IdeaUpdated, IdeaArchived, IdeaUnarchived, EntityCommented, EntityTransitioned entities[]), movedByName (ReleaseRequestSourceMoved), authorNames (ApprovalRequirementChanged), qualifiedId (EntityCommented, EntityTransitioned entities[]) and parentQualifiedId (EntityTransitioned entities[])."
+    "On 2026-12-03 (epic qits-2909): qits-projects' readable twins (qits-2952): changedByName (IdeaCreated, IdeaUpdated, IdeaArchived, IdeaUnarchived, EntityCommented, EntityTransitioned entities[]), movedByName (ReleaseRequestSourceMoved), authorNames (ApprovalRequirementChanged), qualifiedId (EntityCommented, EntityTransitioned entities[]) and parentQualifiedId (EntityTransitioned entities[]).",
+    "On 2026-12-04 (qits-3038): qits-projects' RefinementRoomChanged."
   ],
   "events": {
     "BuildStatusChanged": {
@@ -655,6 +656,14 @@
       "messages": "scalar", "model": "scalar", "outputTokens": "scalar", "projectId": "scalar",
       "sessionId": "scalar",
       "workQualifiedId": "scalar"
+    },
+    "RefinementRoomChanged": {
+      "changedAt": "scalar",
+      "kind": "scalar",
+      "projectId": "scalar",
+      "qualifiedId": "scalar",
+      "refinementId": "scalar",
+      "workId": "scalar"
     }
   }
 }
