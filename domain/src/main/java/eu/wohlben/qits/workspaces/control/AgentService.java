@@ -12,6 +12,7 @@ import eu.wohlben.qits.workspaces.entity.AgentState;
 import eu.wohlben.qits.workspaces.entity.AgentWait;
 import eu.wohlben.qits.workspaces.entity.AgentWorktree;
 import eu.wohlben.qits.workspaces.entity.Workspace;
+import eu.wohlben.qits.workspaces.entity.WorkspacePlacement;
 import eu.wohlben.qits.workspaces.entity.WorkspaceRuntimeStatus;
 import eu.wohlben.qits.workspaces.entity.WorkspaceStatus;
 import eu.wohlben.qits.workspaces.error.BadRequestException;
@@ -54,6 +55,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -316,6 +318,13 @@ public class AgentService {
   Duration yieldAfter;
 
   /**
+   * How long a live TARGET slot whose agents are all STOPPED keeps its lease before {@link
+   * #releaseStoppedSlots} gives it back (qits-3174); negative: never.
+   */
+  @ConfigProperty(name = "qits.workspace.agent.stopped-slot-release-after", defaultValue = "PT2M")
+  Duration stoppedSlotReleaseAfter;
+
+  /**
    * How long a dispatched agent may sit quiet after ending its turn with nothing open before it is
    * nudged (qits-1460, {@link #nudgeIdle}); zero or negative: never.
    */
@@ -528,6 +537,12 @@ public class AgentService {
    * there, does. In memory: a restart asks again at once.
    */
   private final Map<Long, Requeued> slotStarts = new ConcurrentHashMap<>();
+
+  /**
+   * Since when each live TARGET slot has had only STOPPED agents (qits-3174, {@link
+   * #releaseStoppedSlots}), by workspace row id. In memory: a restart starts every grace again.
+   */
+  private final Map<Long, Instant> stoppedSlotSince = new ConcurrentHashMap<>();
 
   /**
    * The queued agents whose wait for a workspace slot was logged, so it is logged once and not every
@@ -2083,6 +2098,7 @@ public class AgentService {
       obsoleteDropped();
       obsoleteReleasedClosed();
       cleanUp();
+      releaseStoppedSlots();
       removeEmptyWorkspaces();
       try {
         // Last, so an agent this pass made OBSOLETE clears quietly, and what time alone brings
@@ -3801,6 +3817,102 @@ public class AgentService {
         agent.entityId != null && !agent.entityId.isBlank() ? agent.entityId : agent.workId;
     return "slot " + slot + ", agent " + agent.id + ", item " + item + ", branch "
         + agent.wrapperBranch;
+  }
+
+  /**
+   * <b>A slot whose every agent is STOPPED gives its lease back</b> (qits-3174). A STOPPED agent
+   * holds no slot (epic qits-1667), but its TARGET workspace kept its container and its WORKSPACE
+   * lease, so {@link AgentSlots} read it HELD, qits-projects counted it running and the targets had
+   * that lease less to grant, with nothing to tell anyone. So a live (QUEUED, PROVISIONING or
+   * RUNNING) TARGET slot workspace, not an admin one, whose live agents are all ACTIVE and STOPPED
+   * — an OBSOLETE one still needs the container for its cleanup — is stopped through the graceful
+   * {@link WorkspaceService#stopContainer} by {@link #PROVISION_FAILURES_BY} once it has stood so
+   * for {@link #stoppedSlotReleaseAfter}: the lease is ended, the volume kept, and the row reads
+   * STOPPED with no lease, so its agents read {@link
+   * eu.wohlben.qits.workspaces.dto.AgentSlot#NONE}. qits-projects' capacity-opened scan tells the
+   * desk the lease is free. A restart, a person's prompt or a dispatch brings the slot up again
+   * ({@link #bringUp}, {@link #startSlotForTurn}).
+   *
+   * <p>The grace is held in memory per slot ({@link #stoppedSlotSince}): a slot that stops
+   * qualifying is forgotten and starts it again, a restart of this service only delays a release,
+   * and a stop that fails is tried again one grace later. Negative: off.
+   */
+  void releaseStoppedSlots() {
+    releaseStoppedSlots(Instant.now());
+  }
+
+  /** {@link #releaseStoppedSlots()} as if it were {@code now}: the grace, for the tests. */
+  void releaseStoppedSlots(Instant now) {
+    synchronized (passLock) {
+      if (stoppedSlotReleaseAfter.isNegative()) {
+        stoppedSlotSince.clear();
+        return;
+      }
+      List<Workspace> candidates =
+          QuarkusTransaction.requiringNew()
+              .call(
+                  () ->
+                      workspaceRepository.findActiveSlots().stream()
+                          .filter(this::onlyStoppedAgents)
+                          .toList());
+      Set<Long> ids = new HashSet<>();
+      candidates.forEach(w -> ids.add(w.id));
+      stoppedSlotSince.keySet().retainAll(ids);
+      for (Workspace slot : candidates) {
+        Instant since = stoppedSlotSince.computeIfAbsent(slot.id, id -> now);
+        if (since.plus(stoppedSlotReleaseAfter).isAfter(now)) {
+          continue;
+        }
+        // Read again just before the stop: an agent restarted, prompted or placed there since keeps
+        // it. One that comes in after this check yields its row back and is brought up again.
+        boolean still =
+            QuarkusTransaction.requiringNew()
+                .call(
+                    () ->
+                        workspaceRepository
+                            .findActiveById(slot.id)
+                            .filter(this::onlyStoppedAgents)
+                            .isPresent());
+        if (!still) {
+          stoppedSlotSince.remove(slot.id);
+          continue;
+        }
+        try {
+          workspaces.stopContainer(slot.id, PROVISION_FAILURES_BY);
+          stoppedSlotSince.remove(slot.id);
+          LOG.infof(
+              "Workspace %s stopped and its lease given back: every agent in it is STOPPED",
+              slot.id);
+        } catch (RuntimeException e) {
+          stoppedSlotSince.put(slot.id, now);
+          LOG.warnf(
+              "Could not give back the lease of workspace %s, whose agents are all STOPPED; tried"
+                  + " again in %s: %s",
+              slot.id,
+              stoppedSlotReleaseAfter,
+              e.getMessage());
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether {@code workspace} is a live, non-admin TARGET slot whose live agents are all ACTIVE and
+   * STOPPED, at least one of them ({@link #releaseStoppedSlots}). In a transaction.
+   */
+  private boolean onlyStoppedAgents(Workspace workspace) {
+    if (workspace.branch != null
+        || workspace.admin
+        || workspace.placement != WorkspacePlacement.TARGET
+        || !(workspace.runtimeStatus == WorkspaceRuntimeStatus.QUEUED
+            || workspace.runtimeStatus == WorkspaceRuntimeStatus.PROVISIONING
+            || workspace.runtimeStatus == WorkspaceRuntimeStatus.RUNNING)) {
+      return false;
+    }
+    List<AgentWorktree> live = agents.findLiveByWorkspace(workspace.id);
+    return !live.isEmpty()
+        && live.stream()
+            .allMatch(a -> a.state == AgentState.ACTIVE && a.runState == AgentRunState.STOPPED);
   }
 
   /** Step 6: a slot workspace with no live agent goes (D2), container, volume and credential. */
