@@ -939,6 +939,138 @@ public class AgentServiceTest {
     assertEquals(AgentRunState.STOPPED, row(stopped.toString()).runState);
   }
 
+  /**
+   * qits-3174: a person's stop left the slot's container and WORKSPACE lease running, so the agent
+   * read HELD and the desk counted it running (Slots 3 of 3 with two agents at work). After the
+   * grace the pass stops the slot and ends its lease; a restart brings it up again.
+   */
+  @Test
+  void aSlotWhoseAgentsAreAllStoppedGivesItsLeaseBackAfterTheGrace() {
+    service.awaitSchedulerIdle();
+    targets.endsAtOnce();
+    Long slot = leasedTargetSlot();
+    UUID leaseId = workspace(slot).leaseId;
+    UUID id = agentIn(slot, false, AgentRunState.RUNNING);
+    String agentId = id.toString();
+    service.stop(id, "alice");
+    service.awaitSchedulerIdle();
+    assertEquals(AgentSlot.HELD, service.get(id).slot(), "stopped, and its slot still leased");
+
+    Instant now = Instant.now();
+    service.releaseStoppedSlots(now);
+    service.releaseStoppedSlots(now.plusSeconds(60));
+    assertEquals(leaseId, workspace(slot).leaseId, "inside the grace the lease is kept");
+    assertEquals(WorkspaceRuntimeStatus.RUNNING, workspace(slot).runtimeStatus);
+
+    service.releaseStoppedSlots(now.plus(Duration.ofMinutes(3)));
+
+    Workspace released = workspace(slot);
+    assertEquals(WorkspaceRuntimeStatus.STOPPED, released.runtimeStatus);
+    assertNull(released.leaseId, "its lease ended");
+    assertEquals(WorkspaceStatus.ACTIVE, released.status, "a pause: the slot and its volume stay");
+    assertTrue(
+        targets.endReasons(leaseId).stream()
+            .anyMatch(r -> r.endsWith("stop-container by " + AgentService.PROVISION_FAILURES_BY)),
+        String.valueOf(targets.endReasons(leaseId)));
+    AgentDto stopped = service.get(id);
+    assertEquals(AgentRunState.STOPPED, stopped.runState(), "the agent itself stays stopped");
+    assertEquals(AgentSlot.NONE, stopped.slot(), "and no longer counts as running");
+    List<WorkspaceStopped> announcedStops =
+        announced.of(WorkspaceStopped.class, e -> e.workspaceId().equals(slot.toString()));
+    assertEquals(1, announcedStops.size());
+    assertEquals(AgentService.PROVISION_FAILURES_BY, announcedStops.get(0).stoppedBy());
+    assertEquals(List.of(agentId), announcedStops.get(0).affectedAgentIds());
+
+    // Nothing more to give back.
+    service.releaseStoppedSlots(now.plus(Duration.ofMinutes(10)));
+    assertEquals(1, targets.endReasons(leaseId).size(), "ended once");
+
+    // A restart brings the slot up again: a new lease is asked for.
+    assertEquals(AgentRunState.YIELDED, service.restart(id, "alice").runState());
+    service.awaitSchedulerIdle();
+    service.awaitSlotStartsIdle();
+    Workspace again = workspace(slot);
+    assertNotEquals(WorkspaceRuntimeStatus.STOPPED, again.runtimeStatus, "started again");
+    assertNotNull(again.leaseId);
+    assertNotEquals(leaseId, again.leaseId);
+  }
+
+  @Test
+  void aSlotThatAlsoHostsAnAgentThatIsNotStoppedKeepsItsLease() {
+    service.awaitSchedulerIdle();
+    targets.endsAtOnce();
+    Long slot = leasedTargetSlot();
+    UUID leaseId = workspace(slot).leaseId;
+    UUID stopped = agentIn(slot, false, AgentRunState.RUNNING);
+    agentIn(slot, false, AgentRunState.YIELDED);
+    service.stop(stopped, "alice");
+    service.awaitSchedulerIdle();
+
+    Instant now = Instant.now();
+    service.releaseStoppedSlots(now);
+    service.releaseStoppedSlots(now.plus(Duration.ofMinutes(10)));
+
+    assertEquals(leaseId, workspace(slot).leaseId, "the yielded agent still holds the slot");
+    assertEquals(WorkspaceRuntimeStatus.RUNNING, workspace(slot).runtimeStatus);
+    assertTrue(targets.endReasons(leaseId).isEmpty());
+  }
+
+  @Test
+  void anAgentRestartedInsideTheGraceKeepsItsSlotAndTheGraceStartsAgain() {
+    service.awaitSchedulerIdle();
+    targets.endsAtOnce();
+    Long slot = leasedTargetSlot();
+    UUID leaseId = workspace(slot).leaseId;
+    UUID id = agentIn(slot, false, AgentRunState.RUNNING);
+    service.stop(id, "alice");
+    service.awaitSchedulerIdle();
+    Instant now = Instant.now();
+    service.releaseStoppedSlots(now);
+
+    service.restart(id, "alice");
+    service.awaitSchedulerIdle();
+    service.releaseStoppedSlots(now.plus(Duration.ofMinutes(3)));
+    service.stop(id, "alice");
+    service.awaitSchedulerIdle();
+    service.releaseStoppedSlots(now.plus(Duration.ofMinutes(4)));
+
+    assertEquals(leaseId, workspace(slot).leaseId, "stopped again one minute ago: inside its grace");
+    assertTrue(targets.endReasons(leaseId).isEmpty());
+  }
+
+  /** A RUNNING TARGET slot of this test's wrapper holding a RUNNING lease qits-system knows. */
+  private Long leasedTargetSlot() {
+    UUID leaseId = UUID.randomUUID();
+    UUID targetId = UUID.randomUUID();
+    Long slot =
+        QuarkusTransaction.requiringNew()
+            .call(
+                () -> {
+                  Workspace row = new Workspace();
+                  row.repositoryId = repoId;
+                  row.workspaceId = "ws-" + UUID.randomUUID().toString().substring(0, 8);
+                  row.status = WorkspaceStatus.ACTIVE;
+                  row.runtimeStatus = WorkspaceRuntimeStatus.RUNNING;
+                  row.placement = WorkspacePlacement.TARGET;
+                  row.leaseId = leaseId;
+                  row.targetId = targetId;
+                  workspaces.persist(row);
+                  return row.id;
+                });
+    targets.seed(
+        new TargetPlacement.Lease(
+            leaseId,
+            slot.toString(),
+            TargetPlacement.LeaseState.RUNNING,
+            targetId,
+            null,
+            null,
+            null,
+            null,
+            Instant.now()));
+    return slot;
+  }
+
   @Test
   void aQueuedAgentStoppedGivesUpItsPlaceAndARestartQueuesItAgain() {
     service.awaitSchedulerIdle();
@@ -1871,6 +2003,8 @@ public class AgentServiceTest {
     List<AgentStopped> stops = announced.of(AgentStopped.class, e -> e.agentId().equals(agentId));
     assertEquals(1, stops.size());
     assertEquals(AgentService.PROVISION_FAILURES_BY, stops.get(0).by());
+    assertEquals(
+        AgentSlot.NONE, service.get(id).slot(), "qits-3174: it holds no slot, so none is lost");
 
     // No further slot: the scheduler never places a STOPPED agent.
     service.reconcile();
