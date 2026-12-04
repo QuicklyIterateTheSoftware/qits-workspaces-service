@@ -3,6 +3,7 @@ package eu.wohlben.qits.workspaces.control;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * <b>Every address a workspace container that reaches the platform through the edge is told</b> —
@@ -30,8 +31,11 @@ import java.util.Locale;
  *     lower-cased and without outer dots
  * @param registrySpellings every host that names the platform's own registry, lower case; an image
  *     reference naming one of them is pulled from {@code registry.qits.<domain>}
+ * @param git which githost the container's clones and pushes go to (qits-3147), {@link
+ *     GitHostChoice#OFF} unless {@link #withGit} set it at the container's creation
  */
-public record WorkspaceAddressPlane(String domain, List<String> registrySpellings) {
+public record WorkspaceAddressPlane(
+    String domain, List<String> registrySpellings, GitHostChoice git) {
 
   /** The platform's own project: the second label of every platform application's host. */
   static final String PLATFORM_PROJECT = "qits";
@@ -50,11 +54,24 @@ public record WorkspaceAddressPlane(String domain, List<String> registrySpelling
 
   static final String WORKSPACES_HOST = "workspaces";
   static final String GITHOST_HOST = "githost";
+
+  /** The Go githost's own host while both githosts run (epic qits-3133); remove with qits-3168. */
+  static final String GITHOST_GO_HOST = "githost-go";
   static final String PLATFORM_MCP_HOST = "mcp";
   static final String REGISTRY_HOST = "registry";
 
   public WorkspaceAddressPlane {
     registrySpellings = List.copyOf(registrySpellings);
+    git = git == null ? GitHostChoice.OFF : git;
+  }
+
+  public WorkspaceAddressPlane(String domain, List<String> registrySpellings) {
+    this(domain, registrySpellings, GitHostChoice.OFF);
+  }
+
+  /** This plane with the githost choice read at a container's creation (qits-3147). */
+  public WorkspaceAddressPlane withGit(GitHostChoice choice) {
+    return new WorkspaceAddressPlane(domain, registrySpellings, choice);
   }
 
   /**
@@ -96,18 +113,44 @@ public record WorkspaceAddressPlane(String domain, List<String> registrySpelling
     return "wss://" + host(WORKSPACES_HOST) + DAEMON_SOCKET_PATH + rowId;
   }
 
-  /** {@code https://githost.qits.<d>/git}: {@code QITS_WORKSPACE_DAEMON_GIT_BASE_URL}. */
+  /**
+   * {@code https://githost.qits.<d>/git}: {@code QITS_WORKSPACE_DAEMON_GIT_BASE_URL}; the Go
+   * githost's ({@code githost-go}) while {@link GitHostChoice#agentReadsGo} (qits-3147).
+   */
   public String gitBaseUrl() {
     return "https://" + gitAuthHost() + GIT_PATH;
   }
 
   /**
-   * {@code githost.qits.<d>}: the one authority the image's git credential helper answers for
-   * ({@code QITS_GIT_AUTH_HOST}) — a bare host, no scheme and no path, which is what the helper
-   * compares git's request with.
+   * {@code https://githost-go.qits.<d>/git} while {@link GitHostChoice#writesGo}: {@code
+   * QITS_WORKSPACE_DAEMON_GIT_PUSH_URL}, where the daemon pushes agents' branches (qits-3148). Empty
+   * otherwise, and the daemon pushes to the clone base as before.
+   */
+  public Optional<String> gitPushUrl() {
+    return git.writesGo()
+        ? Optional.of("https://" + host(GITHOST_GO_HOST) + GIT_PATH)
+        : Optional.empty();
+  }
+
+  /**
+   * {@code githost.qits.<d>}: the authority the image's git credential helper answers for ({@code
+   * QITS_GIT_AUTH_HOST}) — a bare host, no scheme and no path, which is what the helper compares
+   * git's request with. The clone base's host, so the Go githost's while {@link
+   * GitHostChoice#agentReadsGo}.
    */
   public String gitAuthHost() {
-    return host(GITHOST_HOST);
+    return host(git.agentReadsGo() ? GITHOST_GO_HOST : GITHOST_HOST);
+  }
+
+  /**
+   * The other githost while either base is the Go githost ({@code QITS_GIT_AUTH_EXTRA_HOSTS},
+   * qits-3153): the helper then answers both. Empty while both toggles are off.
+   */
+  public Optional<String> gitAuthExtraHosts() {
+    if (git.agentReadsGo()) {
+      return Optional.of(host(GITHOST_HOST));
+    }
+    return git.writesGo() ? Optional.of(host(GITHOST_GO_HOST)) : Optional.empty();
   }
 
   /** {@code https://mcp.qits.<d>/mcp}: {@code QITS_PLATFORM_MCP_URL}. */

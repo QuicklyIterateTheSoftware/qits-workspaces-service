@@ -58,6 +58,52 @@ class ConfiguredGitHostAddressTest {
     assertEquals(address.fetchUrl("row-uuid-123"), address.pushUrl("row-uuid-123"));
   }
 
+  // --- the githost toggles (qits-3147, remove with qits-3168) --------------------------------------
+
+  private static ConfiguredGitHostAddress togglable(GitHostToggles toggles) {
+    ConfiguredGitHostAddress address =
+        addressWith(
+            "https://githost.qits.test.wohlben.eu",
+            lookup("r1", new RepositoryLookup.RepositoryView("r1", "qits-projects", "qits", "main")));
+    address.gitHostGoUrl = Optional.of("https://githost-go.qits.test.wohlben.eu/");
+    address.toggles = StubInstance.of(toggles);
+    return address;
+  }
+
+  @Test
+  void withTheTogglesOffReadsAndPushesStayOnTheGitHost() {
+    ConfiguredGitHostAddress address = togglable(slug -> false);
+
+    assertEquals("https://githost.qits.test.wohlben.eu/git/qits/qits-projects", address.fetchUrl("r1"));
+    assertEquals("https://githost.qits.test.wohlben.eu/git/qits/qits-projects", address.pushUrl("r1"));
+  }
+
+  @Test
+  void apiReadsMoveTheMirrorsReadsOnly() {
+    ConfiguredGitHostAddress address = togglable(GitHostToggles.API_READS::equals);
+
+    assertEquals(
+        "https://githost-go.qits.test.wohlben.eu/git/qits/qits-projects", address.fetchUrl("r1"));
+    assertEquals("https://githost.qits.test.wohlben.eu/git/qits/qits-projects", address.pushUrl("r1"));
+  }
+
+  @Test
+  void writesMoveThePushesOnly() {
+    ConfiguredGitHostAddress address = togglable(GitHostToggles.WRITES::equals);
+
+    assertEquals("https://githost.qits.test.wohlben.eu/git/qits/qits-projects", address.fetchUrl("r1"));
+    assertEquals(
+        "https://githost-go.qits.test.wohlben.eu/git/qits/qits-projects", address.pushUrl("r1"));
+  }
+
+  @Test
+  void aToggleWithoutAGoUrlKeepsTheGitHost() {
+    ConfiguredGitHostAddress address = togglable(slug -> true);
+    address.gitHostGoUrl = Optional.empty();
+
+    assertEquals("https://githost.qits.test.wohlben.eu/git/qits/qits-projects", address.pushUrl("r1"));
+  }
+
   @Test
   void trimsTrailingSlashesOnTheHost() {
     ConfiguredGitHostAddress address =

@@ -272,6 +272,9 @@ public class WorkspaceContainerFactory {
    */
   @Inject Instance<WorkspaceAddressPlanes> addressPlanes;
 
+  /** The githost toggles (qits-3147); unresolvable means all off. Remove with qits-3168. */
+  @Inject Instance<GitHostToggles> gitHostToggles;
+
   /**
    * Whether this workspace is the admin kind — the one input that changes what the container is
    * allowed. A lookup rather than an argument, for the reason {@link WorkspacePostures} spells out,
@@ -389,6 +392,15 @@ public class WorkspaceContainerFactory {
    *     stopped container — and a token spec on the internal addresses would dial nothing, so the
    *     start fails saying why rather than launching a container that cannot reach home.
    */
+  /**
+   * The githost a container created now clones from and pushes to, from the toggles (qits-3147);
+   * {@link GitHostChoice#OFF} when none are wired. Remove with qits-3168.
+   */
+  GitHostChoice gitHostChoice() {
+    return GitHostChoice.read(
+        gitHostToggles != null && gitHostToggles.isResolvable() ? gitHostToggles.get() : null);
+  }
+
   private WorkspaceAddressPlane edgePlane() {
     if (addressPlanes != null && addressPlanes.isResolvable()) {
       return addressPlanes.get().plane();
@@ -659,7 +671,8 @@ public class WorkspaceContainerFactory {
     // qits-net, the extra host, the docker socket, the editor block, the host-to-daemon tunnel. A
     // row holding no credential keeps the internal addresses below.
     Optional<WorkspaceToken> token = workspaceToken(rowId);
-    WorkspaceAddressPlane edge = token.isPresent() ? edgePlane() : null;
+    // The githost toggles are read here, at creation (qits-3147): a flip reaches the next container.
+    WorkspaceAddressPlane edge = token.isPresent() ? edgePlane().withGit(gitHostChoice()) : null;
     if (edge != null) {
       addressEnv(edge, rowId, container::env);
     } else {
@@ -813,6 +826,8 @@ public class WorkspaceContainerFactory {
     env.accept("QITS_WORKSPACE_DAEMON_URL", plane.daemonUrl(rowId));
     env.accept("QITS_PLATFORM_MCP_URL", plane.platformMcpUrl());
     env.accept("QITS_WORKSPACE_DAEMON_GIT_BASE_URL", plane.gitBaseUrl());
+    // Only while githost-go-writes was on at creation (qits-3147, remove with qits-3168).
+    plane.gitPushUrl().ifPresent(url -> env.accept("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", url));
   }
 
   /**
@@ -829,6 +844,8 @@ public class WorkspaceContainerFactory {
     env.accept("QITS_TOKEN_SUBJECT", subject);
     env.accept("GIT_CONFIG_GLOBAL", GIT_CONFIG_GLOBAL);
     env.accept("QITS_GIT_AUTH_HOST", plane.gitAuthHost());
+    // Only while a base is the Go githost (qits-3153, remove with qits-3168).
+    plane.gitAuthExtraHosts().ifPresent(hosts -> env.accept("QITS_GIT_AUTH_EXTRA_HOSTS", hosts));
   }
 
   /**

@@ -128,7 +128,10 @@ class OutboundCallsGuardTest {
           "eu/wohlben/qits/workspaces/api/DaemonForwarder",
               "excluded: a caller's own daemon request, proxied for the container and agent routes",
           "eu/wohlben/qits/workspaces/daemonhost/WorkspaceTunnels",
-              "excluded: the tunnel transport, no call of its own");
+              "excluded: the tunnel transport, no call of its own",
+          "eu/wohlben/qits/workspaces/wiring/HttpGitHostToggles",
+              "excluded for now: the githost toggle read has no pact until qits-toggles publishes"
+                  + " its golden masters (qits-3142); removed with qits-3168");
 
   private static final Set<String> HTTP_CLIENT_TYPES =
       Set.of(

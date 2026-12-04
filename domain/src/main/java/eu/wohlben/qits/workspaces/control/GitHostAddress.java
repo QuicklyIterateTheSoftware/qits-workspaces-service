@@ -22,7 +22,9 @@ import eu.wohlben.qits.workspaces.gitmirror.GitRemotes;
  * <p>It <b>extends {@link GitRemotes}</b>, which the gitmirror module declares, so nothing has to
  * adapt one to the other: the module named the shape it needs, this port names it in this context's
  * vocabulary and config decides what it returns. The two methods are one string in every deployment
- * — see {@code GitRemotes} for the one reason a test double distinguishes them.
+ * — see {@code GitRemotes} for the one reason a test double distinguishes them — except while the
+ * githost toggles move reads and writes to the Go githost separately (qits-3147, remove with
+ * qits-3168).
  */
 public interface GitHostAddress extends GitRemotes {
 

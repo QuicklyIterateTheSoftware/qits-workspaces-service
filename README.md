@@ -362,6 +362,14 @@ is of kind `workspace-admin` (so `qits:agent` and `qits:admin-agent`), every oth
     GIT_CONFIG_GLOBAL                 /etc/qits-gitconfig, the image's git credential helper
     QITS_GIT_AUTH_HOST                githost.qits.<domain>, the one host that helper answers for
 
+While the githost toggles run (epic qits-3133, removed with qits-3168), they are read once at the
+container's creation: `githost-go-agent-reads` moves `QITS_WORKSPACE_DAEMON_GIT_BASE_URL` and
+`QITS_GIT_AUTH_HOST` to `githost-go.qits.<domain>`; `githost-go-writes` adds
+`QITS_WORKSPACE_DAEMON_GIT_PUSH_URL` (the Go githost's `/git`); and while either is on,
+`QITS_GIT_AUTH_EXTRA_HOSTS` names the other githost, so the helper answers both. With both off the
+environment is exactly the above. The mirror reads the toggles at each call instead:
+`githost-go-api-reads` for its clone, fetch and ls-remote, `githost-go-writes` for every push.
+
 and nothing a container would mint with: no client pair, no token url, no audience. Because the edge
 is the only thing that accepts a `qits_tok_` (it exchanges it for a JWT), such a container's daemon
 socket, MCP server and git base are the public `<app>.qits.<domain>` names rather than the internal

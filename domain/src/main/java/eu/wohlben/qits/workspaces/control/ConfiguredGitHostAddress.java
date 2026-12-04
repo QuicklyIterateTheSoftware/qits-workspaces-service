@@ -64,16 +64,41 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
   @ConfigProperty(name = "qits.githost.url")
   String gitHostUrl;
 
+  /**
+   * The Go githost while both githosts run (epic qits-3133): the same shape as {@code
+   * qits.githost.url}. Used only while its toggle is on. Remove with qits-3168.
+   */
+  @ConfigProperty(name = "qits.githost-go.url")
+  Optional<String> gitHostGoUrl;
+
+  /** The githost toggles; unresolvable means all off. Remove with qits-3168. */
+  @Inject Instance<GitHostToggles> toggles;
+
+  /** The mirror's clone, fetch and ls-remote: the Go githost while githost-go-api-reads is on. */
   @Override
   public String fetchUrl(String repoId) {
-    RepositoryLookup.RepositoryView view = resolve(repoId);
-    return base() + "/git/" + view.projectId() + "/" + view.name();
+    return url(repoId, GitHostToggles.API_READS);
   }
 
-  /** One address, so reads and writes cannot drift apart in a deployment. */
+  /** Every push, the merge's included: the Go githost while githost-go-writes is on. */
   @Override
   public String pushUrl(String repoId) {
-    return fetchUrl(repoId);
+    return url(repoId, GitHostToggles.WRITES);
+  }
+
+  /** The public route on the githost {@code slug} picks, read at call time. */
+  private String url(String repoId, String slug) {
+    RepositoryLookup.RepositoryView view = resolve(repoId);
+    return base(slug) + "/git/" + view.projectId() + "/" + view.name();
+  }
+
+  /** {@code qits.githost-go.url} while {@code slug} is on and it is set, else qits.githost.url. */
+  private String base(String slug) {
+    String go = trim(gitHostGoUrl == null ? null : gitHostGoUrl.orElse(null));
+    if (!go.isEmpty() && toggles != null && toggles.isResolvable() && toggles.get().on(slug)) {
+      return go;
+    }
+    return trim(gitHostUrl);
   }
 
   /**
@@ -103,8 +128,8 @@ public class ConfiguredGitHostAddress implements GitHostAddress {
     return view;
   }
 
-  private String base() {
-    String base = gitHostUrl == null ? "" : gitHostUrl.trim();
+  private static String trim(String url) {
+    String base = url == null ? "" : url.trim();
     while (base.endsWith("/")) {
       base = base.substring(0, base.length() - 1);
     }
