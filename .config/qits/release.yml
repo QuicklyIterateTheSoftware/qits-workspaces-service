@@ -33,4 +33,7 @@ contracts:
     # epic qits-1681: the run read a declared wait on a run makes
     # (wiring/CiContract, kept current by testing/contracts/ConsumerPactFilesTest).
     qits-ci-service: { packages: [maven] }
+    # qits-3142: the githost toggle reads (wiring/TogglesContract, kept current by
+    # testing/contracts/ConsumerPactFilesTest). Remove with qits-3168.
+    qits-toggles-service: { packages: [maven] }
 userflows: qits-workspaces

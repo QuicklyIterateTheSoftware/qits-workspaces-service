@@ -695,6 +695,9 @@ public class WorkspaceContainerFactory {
       container.env(
           "QITS_WORKSPACE_DAEMON_GIT_BASE_URL",
           gitBase(containerGitUrl));
+      // The push base, told at every creation (qits-3147): here the clone base itself, so the
+      // daemon pushes as before. Remove with qits-3168.
+      container.env("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", gitBase(containerGitUrl));
     }
     // The path ContainerProxyRoute addresses this container at. The proxy forwards a caller's path
     // untouched, so the daemon has to be told which leading part of it is its own address rather
@@ -826,8 +829,8 @@ public class WorkspaceContainerFactory {
     env.accept("QITS_WORKSPACE_DAEMON_URL", plane.daemonUrl(rowId));
     env.accept("QITS_PLATFORM_MCP_URL", plane.platformMcpUrl());
     env.accept("QITS_WORKSPACE_DAEMON_GIT_BASE_URL", plane.gitBaseUrl());
-    // Only while githost-go-writes was on at creation (qits-3147, remove with qits-3168).
-    plane.gitPushUrl().ifPresent(url -> env.accept("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", url));
+    // Every creation, from githost-go-writes at creation (qits-3147, remove with qits-3168).
+    env.accept("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", plane.gitPushUrl());
   }
 
   /**

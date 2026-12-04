@@ -122,14 +122,13 @@ public record WorkspaceAddressPlane(
   }
 
   /**
-   * {@code https://githost-go.qits.<d>/git} while {@link GitHostChoice#writesGo}: {@code
-   * QITS_WORKSPACE_DAEMON_GIT_PUSH_URL}, where the daemon pushes agents' branches (qits-3148). Empty
-   * otherwise, and the daemon pushes to the clone base as before.
+   * {@code QITS_WORKSPACE_DAEMON_GIT_PUSH_URL}, where the daemon and the agents push (qits-3148),
+   * set at every creation: {@code https://githost-go.qits.<d>/git} while {@link
+   * GitHostChoice#writesGo}, else {@code https://githost.qits.<d>/git}, today's githost. Only
+   * githost-go-writes moves it, so agent reads move no pushes. Remove with qits-3168.
    */
-  public Optional<String> gitPushUrl() {
-    return git.writesGo()
-        ? Optional.of("https://" + host(GITHOST_GO_HOST) + GIT_PATH)
-        : Optional.empty();
+  public String gitPushUrl() {
+    return "https://" + host(git.writesGo() ? GITHOST_GO_HOST : GITHOST_HOST) + GIT_PATH;
   }
 
   /**

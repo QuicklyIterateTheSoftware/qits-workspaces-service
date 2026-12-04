@@ -1,25 +1,24 @@
 package eu.wohlben.qits.workspaces.wiring;
 
-import eu.wohlben.qits.http.QitsHttpClients;
 import eu.wohlben.qits.workspaces.control.GitHostBearer;
 import eu.wohlben.qits.workspaces.control.GitHostToggles;
+import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
  * The githost toggles, read from qits-toggles' {@code GET
- * /toggles/api/toggle/<slug>/boolean} with this service's own {@code qits} bearer (qits-3142). Remove
+ * /toggles/api/toggle/<slug>/boolean} ({@link TogglesBooleans}, the {@code TogglesContract} pact)
+ * with this service's own {@code qits} bearer (qits-3142). Remove
  * with qits-3168, together with the toggles.
  *
  * <p>An answer is kept {@link #CACHE} at most, so a flip back takes effect at once. Off — today's
@@ -48,9 +47,6 @@ public class HttpGitHostToggles implements GitHostToggles {
 
   @Inject GitHostBearer bearer;
 
-  /** Wraps the HttpClient: a CLIENT span and the caller and chain headers on every call. */
-  @Inject QitsHttpClients clients;
-
   private final Map<String, Answer> answers = new ConcurrentHashMap<>();
   private volatile long lastWarnNanos;
   private volatile boolean warned;
@@ -60,16 +56,26 @@ public class HttpGitHostToggles implements GitHostToggles {
 
   LongSupplier clock = System::nanoTime;
 
-  private volatile HttpClient http;
+  /** The client for the base it was built for; rebuilt only when {@code qits.toggles.url} differs. */
+  private record Client(String base, TogglesBooleans api) {}
 
-  private HttpClient http() {
-    HttpClient client = http;
-    if (client == null) {
-      HttpClient raw = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-      client = clients == null ? raw : clients.wrap(raw);
-      http = client;
+  private volatile Client client;
+
+  /** The generated client for {@code base}, with the short timeouts on connect and read. */
+  private TogglesBooleans api(String base) {
+    Client current = client;
+    if (current == null || !current.base().equals(base)) {
+      current =
+          new Client(
+              base,
+              QuarkusRestClientBuilder.newBuilder()
+                  .baseUri(URI.create(base))
+                  .connectTimeout(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                  .readTimeout(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                  .build(TogglesBooleans.class));
+      client = current;
     }
-    return client;
+    return current.api();
   }
 
   @Override
@@ -102,18 +108,8 @@ public class HttpGitHostToggles implements GitHostToggles {
     if (token.isEmpty()) {
       throw new IllegalStateException("no bearer for qits-toggles");
     }
-    HttpRequest request =
-        HttpRequest.newBuilder(URI.create(base + "/toggles/api/toggle/" + slug + "/boolean"))
-            .timeout(TIMEOUT)
-            .header("Authorization", "Bearer " + token.get())
-            .header("Accept", "application/json")
-            .GET()
-            .build();
-    HttpResponse<String> response = http().send(request, HttpResponse.BodyHandlers.ofString());
-    if (response.statusCode() != 200) {
-      throw new IllegalStateException("qits-toggles answered " + response.statusCode());
-    }
-    String body = response.body() == null ? "" : response.body().trim();
+    String answer = api(base).get("Bearer " + token.get(), slug);
+    String body = answer == null ? "" : answer.trim();
     if (body.equals("true")) {
       return Optional.of(true);
     }

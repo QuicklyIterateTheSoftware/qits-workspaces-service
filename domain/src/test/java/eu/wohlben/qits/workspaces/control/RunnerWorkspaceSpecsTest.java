@@ -80,7 +80,8 @@ class RunnerWorkspaceSpecsTest {
         List.of(
             "QITS_WORKSPACE_DAEMON_URL",
             "QITS_PLATFORM_MCP_URL",
-            "QITS_WORKSPACE_DAEMON_GIT_BASE_URL");
+            "QITS_WORKSPACE_DAEMON_GIT_BASE_URL",
+            "QITS_WORKSPACE_DAEMON_GIT_PUSH_URL");
     List<String> paths =
         List.of("QITS_WORKSPACE_DAEMON_API_BASE_PATH");
     List<String> identity =
@@ -126,6 +127,7 @@ class RunnerWorkspaceSpecsTest {
     assertEquals("wss://workspaces.qits.wohlben.eu/workspaces/daemon/7", env.get(addresses.get(0)));
     assertEquals("https://mcp.qits.wohlben.eu/mcp", spec.env().get(addresses.get(1)));
     assertEquals("https://githost.qits.wohlben.eu/git", spec.env().get(addresses.get(2)));
+    assertEquals("https://githost.qits.wohlben.eu/git", spec.env().get(addresses.get(3)));
     assertEquals("wohlben.eu", spec.env().get("QITS_DOMAIN"));
     for (String key : addresses) {
       assertTrue(direct.containsKey(key), key);
@@ -150,7 +152,9 @@ class RunnerWorkspaceSpecsTest {
     Map<String, String> env = specWithToggles(java.util.Set.of(GitHostToggles.AGENT_READS)).env();
 
     assertEquals("https://githost-go.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_BASE_URL"));
-    assertFalse(env.containsKey("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"));
+    // Agent reads move no pushes: the push base stays today's githost.
+    assertEquals(
+        "https://githost.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"));
     assertEquals("githost-go.qits.wohlben.eu", env.get("QITS_GIT_AUTH_HOST"));
     assertEquals("githost.qits.wohlben.eu", env.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
   }

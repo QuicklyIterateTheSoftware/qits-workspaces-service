@@ -310,6 +310,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- qits-toggles' recorded answers (qits-3142): wiring/TogglesContract's consumer pact
+                 against the githost toggle reads is built from them. Pinned in the root pom. -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-toggles-golden-masters</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <!-- The qits-containers-client kit (qits-1163): ContainersContract's qits-via
                  reference (ContainersClientPact.VIA) and OutboundCallsGuardTest's ClientUsage scan.
                  After the golden-master jars, so their order on the classpath is unchanged. -->

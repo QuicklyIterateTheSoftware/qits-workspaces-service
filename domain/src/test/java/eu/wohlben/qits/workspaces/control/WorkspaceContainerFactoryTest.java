@@ -161,6 +161,8 @@ class WorkspaceContainerFactoryTest {
     // The self-clone base, told rather than left to the daemon's pre-split derivation
     // (/artifacts/git), which 404s now that the git host is qits-githost under /git.
     assertEnv(c, "QITS_WORKSPACE_DAEMON_GIT_BASE_URL", "https://githost.qits.test.wohlben.eu/git");
+    // The push base, told at every creation (qits-3147): here the clone base itself.
+    assertEnv(c, "QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", "https://githost.qits.test.wohlben.eu/git");
     // Where ContainerProxyRoute addresses this container. Asserted as a literal rather than through
     // ContainerProxyPath.base: the daemon in the other repo matches this string, so a test that
     // computed it the same way the production code does would rename itself along with the bug.
@@ -417,6 +419,8 @@ class WorkspaceContainerFactoryTest {
 
     assertEnv(c, "QITS_WORKSPACE_DAEMON_URL", "wss://workspaces.qits.wired.example/workspaces/daemon/1");
     assertEnv(c, "QITS_WORKSPACE_DAEMON_GIT_BASE_URL", "https://githost.qits.wired.example/git");
+    // Every creation; today's githost while githost-go-writes is off (qits-3147).
+    assertEnv(c, "QITS_WORKSPACE_DAEMON_GIT_PUSH_URL", "https://githost.qits.wired.example/git");
     assertEnv(c, "QITS_TOKEN", "qits_tok_1");
     assertEnv(c, "QITS_TOKEN_SUBJECT", "tok-workspace-1");
     assertEnv(c, "QITS_GIT_AUTH_HOST", "githost.qits.wired.example");

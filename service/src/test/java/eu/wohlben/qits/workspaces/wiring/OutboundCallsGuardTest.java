@@ -43,7 +43,8 @@ import org.junit.jupiter.api.Test;
  *       module's compiled classes, every method carrying an HTTP method — its {@code configKey}
  *       names the provider, its {@code @Path}s the route. It needs a row (live or pending) whose
  *       operation the provider records under that method and route, in {@link ProjectsContract},
- *       {@link IdpContract}, {@code SystemContract} or {@link CiContract} (epic qits-1681).
+ *       {@link IdpContract}, {@code SystemContract}, {@link CiContract} (epic qits-1681) or {@link
+ *       TogglesContract} (qits-3142).
  *   <li><b>{@code qits-containers-client}</b>: every {@link ContainersClient} method this module's
  *       compiled classes reference — read by the client kit's own {@link ClientUsage#scan}
  *       (qits-1163) — needs a {@link ContainersContract} row for its operation, and one the kit
@@ -74,7 +75,8 @@ class OutboundCallsGuardTest {
           "qits-projects", new Base(GoldenMasters.PROJECTS, ""),
           "qits-system", new Base(GoldenMasters.SYSTEM, ""),
           "qits-ci", new Base(GoldenMasters.CI, ""),
-          "qits-events", new Base(EventsLogPactTest.EVENTS, ""));
+          "qits-events", new Base(EventsLogPactTest.EVENTS, ""),
+          "qits-toggles", new Base(GoldenMasters.TOGGLES, ""));
 
   /**
    * The route of each {@code SystemContract} operation, for while its rows wait (epic qits-1481):
@@ -128,10 +130,7 @@ class OutboundCallsGuardTest {
           "eu/wohlben/qits/workspaces/api/DaemonForwarder",
               "excluded: a caller's own daemon request, proxied for the container and agent routes",
           "eu/wohlben/qits/workspaces/daemonhost/WorkspaceTunnels",
-              "excluded: the tunnel transport, no call of its own",
-          "eu/wohlben/qits/workspaces/wiring/HttpGitHostToggles",
-              "excluded for now: the githost toggle read has no pact until qits-toggles publishes"
-                  + " its golden masters (qits-3142); removed with qits-3168");
+              "excluded: the tunnel transport, no call of its own");
 
   private static final Set<String> HTTP_CLIENT_TYPES =
       Set.of(
@@ -322,6 +321,9 @@ class OutboundCallsGuardTest {
     }
     if (provider.equals(EventsLogPactTest.EVENTS)) {
       return List.of(EventsLogPactTest.OPERATION);
+    }
+    if (provider.equals(GoldenMasters.TOGGLES)) {
+      return TogglesContract.TABLE.rows().stream().map(ContractRow::operationId).toList();
     }
     if (provider.equals(GoldenMasters.CI)) {
       return CiContract.TABLE.rows().stream().map(ContractRow::operationId).toList();
