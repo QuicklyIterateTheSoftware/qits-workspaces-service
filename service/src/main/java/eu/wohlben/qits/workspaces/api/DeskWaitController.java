@@ -7,6 +7,7 @@ import eu.wohlben.qits.workspaces.api.AgentWaitController.CreateWaitRequest;
 import eu.wohlben.qits.workspaces.api.AgentWaitController.WaitList;
 import eu.wohlben.qits.workspaces.dto.WaitView;
 import eu.wohlben.qits.workspaces.control.AgentWaits;
+import eu.wohlben.qits.workspaces.control.LiveEventFields;
 import eu.wohlben.qits.workspaces.dto.AgentWaitDto;
 import eu.wohlben.qits.workspaces.error.BadRequestException;
 import eu.wohlben.qits.workspaces.error.ForbiddenException;
@@ -72,6 +73,8 @@ public class DeskWaitController {
 
   @Inject AgentWaits waits;
 
+  @Inject LiveEventFields fields;
+
   @Inject SecurityIdentity identity;
 
   @Inject ObjectMapper json;
@@ -107,7 +110,7 @@ public class DeskWaitController {
         waits.createForDesk(
             project,
             request == null ? null : request.label(),
-            AgentWaitController.selectionOf(request),
+            AgentWaitController.selectionOf(request, fields),
             AgentWaitController.timeoutOf(request),
             identity.getPrincipal() == null ? null : identity.getPrincipal().getName());
     return Response.status(Response.Status.CREATED)

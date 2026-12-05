@@ -6,6 +6,7 @@ import eu.wohlben.qits.eventstream.selection.EventSelection;
 import eu.wohlben.qits.eventstream.selection.EventSelectionException;
 import eu.wohlben.qits.workspaces.control.AgentWaits;
 import eu.wohlben.qits.workspaces.control.EventPayloadCatalog;
+import eu.wohlben.qits.workspaces.control.LiveEventFields;
 import eu.wohlben.qits.workspaces.control.UnfollowedBranches;
 import eu.wohlben.qits.workspaces.dto.AgentWaitDto;
 import eu.wohlben.qits.workspaces.dto.WaitView;
@@ -86,6 +87,8 @@ public class AgentWaitController {
 
   @Inject ObjectMapper json;
 
+  @Inject LiveEventFields fields;
+
   /**
    * @param label what the agent calls the wait; default: the selection in one line, or {@code timer
    *     until <expiry>} for a timer
@@ -147,7 +150,7 @@ public class AgentWaitController {
   public Response create(@PathParam("agentId") String agentId, CreateWaitRequest request) {
     UUID id = authorized(agentId);
     AgentWaitDto created =
-        waits.create(id, request == null ? null : request.label(), selectionOf(request), timeoutOf(request));
+        waits.create(id, request == null ? null : request.label(), selectionOf(request, fields), timeoutOf(request));
     return Response.status(Response.Status.CREATED).entity(view(created)).build();
   }
 
@@ -156,14 +159,16 @@ public class AgentWaitController {
    * Its event is also checked against {@link EventPayloadCatalog}'s payload fields (qits-1849), so
    * a path the event never carries is a 400 naming the closest field rather than a wait that never
    * matches. An event the catalog does not name is a 400 naming the closest one it does
-   * (qits-1964). A {@code BranchDeliveryChanged} wait naming a branch the delivery ledger never
+   * (qits-1964). Either refusal is withdrawn when a recently published payload of the event carries
+   * the path ({@link LiveEventFields}, qits-3226), so a field the catalog has not transcribed yet is
+   * waitable. A {@code BranchDeliveryChanged} wait naming a branch the delivery ledger never
    * follows — {@code main}, {@code release/*}, {@code maintenance/*} or a tag — is likewise refused
    * ({@link UnfollowedBranches}, qits-1960), naming the request to wait on instead.
    *
    * <p>No selection (absent or JSON null) is null: a timer (qits-2309) when a timeout is given, and
    * {@link AgentWaits} refuses it with a 400 when none is.
    */
-  static EventSelection selectionOf(CreateWaitRequest request) {
+  static EventSelection selectionOf(CreateWaitRequest request, LiveEventFields fields) {
     if (request == null || request.selection() == null || request.selection().isNull()) {
       return null;
     }
@@ -173,7 +178,7 @@ public class AgentWaitController {
     } catch (EventSelectionException invalid) {
       throw new BadRequestException("Invalid selection: " + invalid.getMessage());
     }
-    EventPayloadCatalog.shipped()
+    fields
         .refusal(selection)
         .ifPresent(
             reason -> {

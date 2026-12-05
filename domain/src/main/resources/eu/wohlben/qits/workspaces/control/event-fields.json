@@ -30,7 +30,9 @@
     "On 2026-12-02 (epic qits-2909): AgentStopped's byName (qits-2953) and qits-network-access's PeerRegistered ownerName and targetName (qits-2958).",
     "On 2026-12-03 (epic qits-2909): qits-projects' readable twins (qits-2952): changedByName (IdeaCreated, IdeaUpdated, IdeaArchived, IdeaUnarchived, EntityCommented, EntityTransitioned entities[]), movedByName (ReleaseRequestSourceMoved), authorNames (ApprovalRequirementChanged), qualifiedId (EntityCommented, EntityTransitioned entities[]) and parentQualifiedId (EntityTransitioned entities[]).",
     "On 2026-12-04 (qits-3038): qits-projects' RefinementRoomChanged.",
-    "On 2026-12-05 (qits-3214): fields published but never transcribed, found by comparing live payloads: projectId (TargetLeaseChanged, DeploymentQueued, DeploymentStarted, DeploymentActive, DeploymentFailed; qits-2907), authorName and rootEntityId (EntityCommented), releaseRequestQualifiedId (SoftwareRelease) and deployHold (SoftwareRelease, SCMRelease). Pinning the foreign entries is qits-3226."
+    "On 2026-12-05 (qits-3214): fields published but never transcribed, found by comparing live payloads: projectId (TargetLeaseChanged, DeploymentQueued, DeploymentStarted, DeploymentActive, DeploymentFailed; qits-2907), authorName and rootEntityId (EntityCommented), releaseRequestQualifiedId (SoftwareRelease) and deployHold (SoftwareRelease, SCMRelease). Pinning the foreign entries is qits-3226.",
+    "On 2026-12-05 (qits-3226): the six events published but never catalogued, from their publishers' records on main and checked against live payloads: qits-projects' EntityCreated and EntityBlockChanged (bus package), qits-orchestrator's ProcessRunChanged and ProcessRunStepChanged (bus package), qits-system's TargetDeleted (targets events package) and qits-deployments' ApplicationRollbackRequested (deployments-events).",
+    "Since qits-3226 the wait door does not take this file alone: LiveEventFields admits a condition it refuses when a payload of that event published within qits.workspaces.waits.field-witness-window carries the path, and logs a WARN ('admitted on live evidence') naming the entry missing here. That WARN is the drift signal; transcribe what it names."
   ],
   "events": {
     "BuildStatusChanged": {
@@ -675,6 +677,67 @@
       "qualifiedId": "scalar",
       "refinementId": "scalar",
       "workId": "scalar"
+    },
+    "EntityCreated": {
+      "archetype": "scalar",
+      "changedBy": "scalar",
+      "changedByName": "scalar",
+      "createdAt": "scalar",
+      "entityId": "scalar",
+      "number": "scalar",
+      "projectId": "scalar",
+      "qualifiedId": "scalar",
+      "rootEntityId": "scalar",
+      "status": "scalar",
+      "title": "scalar"
+    },
+    "EntityBlockChanged": {
+      "archetype": "scalar",
+      "blocked": "scalar",
+      "changedAt": "scalar",
+      "changedBy": "scalar",
+      "changedByName": "scalar",
+      "createdBy": "scalar",
+      "entityId": "scalar",
+      "neededBy": ["scalar"],
+      "number": "scalar",
+      "projectId": "scalar",
+      "qualifiedId": "scalar",
+      "reason": "scalar",
+      "status": "scalar"
+    },
+    "ProcessRunChanged": {
+      "changedAt": "scalar",
+      "dryRun": "scalar",
+      "finishedAt": "scalar",
+      "kind": "scalar",
+      "runId": "scalar",
+      "startedAt": "scalar",
+      "status": "scalar",
+      "trigger": "scalar"
+    },
+    "ProcessRunStepChanged": {
+      "changedAt": "scalar",
+      "kind": "scalar",
+      "runId": "scalar",
+      "status": "scalar",
+      "stepId": "scalar"
+    },
+    "TargetDeleted": {
+      "targetId": "scalar",
+      "targetName": "scalar"
+    },
+    "ApplicationRollbackRequested": {
+      "applicationName": "scalar",
+      "deploymentId": "scalar",
+      "environmentId": "scalar",
+      "environmentName": "scalar",
+      "fromVersion": "scalar",
+      "projectId": "scalar",
+      "reason": "scalar",
+      "requestedAt": "scalar",
+      "requestedBy": "scalar",
+      "toVersion": "scalar"
     }
   }
 }

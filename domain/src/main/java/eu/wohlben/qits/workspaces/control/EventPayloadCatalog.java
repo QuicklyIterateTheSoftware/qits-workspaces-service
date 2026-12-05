@@ -40,6 +40,10 @@ import java.util.stream.Collectors;
  * dropped from a payload — including a bare list ({@code !entities}). An event the catalog does not
  * name is refused too, with the closest name it does (qits-1964): a misspelled event, or one
  * nobody transcribed, would otherwise be a wait that never matches.
+ *
+ * <p>The wait door does not take this answer alone (qits-3226): {@link LiveEventFields} admits a
+ * refused condition that a recently published payload of its event carries, and logs that this
+ * catalog lacks it.
  */
 public final class EventPayloadCatalog {
 
@@ -165,6 +169,15 @@ public final class EventPayloadCatalog {
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * Why this one condition can never match {@code event}, as {@link #refusal(EventSelection)} would
+   * say it; an event the catalog does not name refuses every condition with its own reason.
+   */
+  public Optional<String> refusal(String event, Condition condition) {
+    Obj payload = events.get(event);
+    return payload == null ? Optional.of(unknownEvent(event)) : refusal(event, payload, condition);
   }
 
   private static Optional<String> refusal(String event, Obj payload, Condition condition) {

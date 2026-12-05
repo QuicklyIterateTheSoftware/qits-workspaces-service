@@ -1562,7 +1562,7 @@ on a wait declared since; `expiry_is_ceiling` says the expiry is the ceiling:
   the selection in one line). The native image registers `EventSelection`, its `Condition` and `Op`
   on `AgentWaitController`.
 - **Paths its event never carries are refused** (qits-1849, `control/EventPayloadCatalog`).
-  `AgentWaitController.selectionOf`, which both wait doors use, checks every condition's path
+  `AgentWaitController.selectionOf`, which every wait door uses, checks every condition's path
   against `event-fields.json` beside that class (event name → payload field tree, `eventId` and
   `occurredAt` left out): an unknown segment, `[]` on a field that is no list, a segment below a
   single value, a list passed through without `[]` (`entities.status`) and `exact`/`prefix` on a
@@ -1574,8 +1574,16 @@ on a wait declared since; `expiry_is_ceiling` says the expiry is the ceiling:
   publishes, and a new event needs its entry before a wait can name it. This repository's events
   are pinned against their records by `EventPayloadCatalogDriftTest`; every other entry (qits-ci,
   qits-projects, qits-githost, qits-deployments, qits-system, qits-agents-service,
-  qits-observability; the resource's `_comment` names them) is transcribed by hand and pinned by nothing, so a field renamed there is
-  refused here until it is transcribed. An event with several publishers (`TargetLeaseChanged`,
+  qits-observability; the resource's `_comment` names them) is transcribed by hand and pinned by
+  nothing, because no publisher ships an event schema to pin it against. So the catalog is not the
+  last word (qits-3226, `control/LiveEventFields`, which all three wait doors use): a condition it
+  refuses is admitted when a payload of that event published within
+  `qits.workspaces.waits.field-witness-window` (P7D; read over PT1H, P1D, then the window, through
+  the look-back's `RecentEvents`) resolves the path the way the matcher walks it, and an
+  uncatalogued event needs one published event of its name besides. Each such admission is a WARN
+  (`admitted on live evidence`) naming the event, the path and the witnessing event: the drift
+  signal, so transcribe what it names. A path no recent payload carries keeps the catalog's refusal
+  and hint; an unreadable log, or `PT0S` (as `%test` sets), leaves the catalog's answer final. An event with several publishers (`TargetLeaseChanged`,
   `ReleaseRequestStateChanged`, `ApprovalRequirementChanged`, `RepositoryRenamed`) lists the union
   of their fields. The resource
   is listed in `quarkus.native.resources.includes` (`NativeImageContractTest`).
