@@ -539,6 +539,19 @@ public class AgentService {
   private final Map<Long, Requeued> slotStarts = new ConcurrentHashMap<>();
 
   /**
+   * How many failures in a row a TARGET slot is started over again in place for (qits-3002) while
+   * {@link #provisionFailureLimit} is off. With the limit on, the agent's stop at the limit ends it.
+   */
+  static final int REUSE_FAILURES_MAX = 3;
+
+  /**
+   * How often a failed slot's in-place restart is asked while it still reads FAILED before it is
+   * given up for a fresh slot (qits-3002): a slot whose start cannot even be asked is not waited on
+   * forever.
+   */
+  static final int REUSE_ASKS_MAX = 3;
+
+  /**
    * Since when each live TARGET slot has had only STOPPED agents (qits-3174, {@link
    * #releaseStoppedSlots}), by workspace row id. In memory: a restart starts every grace again.
    */
@@ -2173,7 +2186,25 @@ public class AgentService {
         if (held != null && held.notBefore().isAfter(now)) {
           continue;
         }
-        Long slot = QuarkusTransaction.requiringNew().call(() -> emptySlotFor(agent));
+        // Its own failed slot first (qits-3002): started over again in place, its volume and the
+        // partial clone in it are the next provision's head start.
+        Workspace own = QuarkusTransaction.requiringNew().call(() -> ownFailedSlot(agent));
+        Long slot = null;
+        if (own != null) {
+          if (own.runtimeStatus == WorkspaceRuntimeStatus.FAILED) {
+            restartInPlace(agent, own);
+            continue;
+          }
+          Long ownId = own.id;
+          if (QuarkusTransaction.requiringNew().call(() -> free(ownId, agent))) {
+            // It left FAILED: what is asked of it from here is a new failure's.
+            slotStarts.remove(ownId);
+            slot = ownId;
+          }
+        }
+        if (slot == null) {
+          slot = QuarkusTransaction.requiringNew().call(() -> emptySlotFor(agent));
+        }
         TargetCapacity capacity = null;
         if (slot == null) {
           capacity = agent.admin ? null : targetCapacity();
@@ -2241,6 +2272,86 @@ public class AgentService {
         changePublisher.fire(agent.repositoryId, chosen, WorkspaceChangeHint.Topic.AGENTS);
       }
     }
+  }
+
+  /**
+   * The TARGET slot a QUEUED agent starts over again in place (qits-3002), or null: the slot its
+   * last provision failure was counted in ({@link ProvisionFailures#lastSlot}), while it is kept for
+   * the agent ({@link #keptFor}). A slot that failed at its provision deadline, or on a transient
+   * {@code git clone exited 128}, holds a partial clone in its {@code qits_workspace_<n>} volume,
+   * and qits-system grants a new lease of the same row on the target that holds that volume (the
+   * work volume pins), so a restart of the same row resumes the clone: the daemon skips the root
+   * clone over an existing {@code .git} and fetches only the submodules that are missing. In a
+   * transaction.
+   */
+  private Workspace ownFailedSlot(AgentWorktree agent) {
+    if (agent.provisionFailures <= 0
+        || agent.state != AgentState.ACTIVE
+        || agent.runState != AgentRunState.QUEUED) {
+      return null;
+    }
+    Long id = ProvisionFailures.lastSlot(agent.provisionFailureSlots);
+    if (id == null) {
+      return null;
+    }
+    Workspace slot = workspaceRepository.findActiveById(id).orElse(null);
+    return slot != null && keptFor(agent, slot) ? slot : null;
+  }
+
+  /**
+   * Whether {@code slot}, where {@code agent}'s last provision failure was counted, is kept for it
+   * to start over again in place (qits-3002): an ACTIVE TARGET slot of its wrapper and posture,
+   * below the bound — {@link #provisionFailureLimit}, at which the agent is STOPPED and its count
+   * reset anyway, or {@link #REUSE_FAILURES_MAX} with the limit off — and, while it reads FAILED,
+   * neither failed in a way that reads as a corrupt clone ({@link ProvisionFailures#discardsVolume})
+   * nor asked to start {@link #REUSE_ASKS_MAX} times already. A slot not kept is retired like any
+   * other empty one ({@link #removeEmptyWorkspaces}), its volume with it.
+   */
+  private boolean keptFor(AgentWorktree agent, Workspace slot) {
+    if (slot.status != WorkspaceStatus.ACTIVE
+        || slot.branch != null
+        || slot.admin != agent.admin
+        || slot.placement != WorkspacePlacement.TARGET
+        || !Objects.equals(slot.repositoryId, agent.repositoryId)) {
+      return false;
+    }
+    int bound = provisionFailureLimit > 0 ? provisionFailureLimit : REUSE_FAILURES_MAX;
+    if (agent.provisionFailures >= bound) {
+      return false;
+    }
+    if (slot.runtimeStatus != WorkspaceRuntimeStatus.FAILED) {
+      return true;
+    }
+    if (ProvisionFailures.discardsVolume(slot.runtimeError)) {
+      return false;
+    }
+    Requeued asked = slotStarts.get(slot.id);
+    return asked == null || asked.times() < REUSE_ASKS_MAX;
+  }
+
+  /**
+   * Asks {@code slot}, the FAILED slot {@code agent} failed in, to start again in place (qits-3002),
+   * off the pass and under the per-slot backoff ({@link #slotStarts}) a turn's start uses. The agent
+   * stays QUEUED until the slot no longer reads FAILED, so {@link #drive} never sees it placed in a
+   * FAILED slot and counts the same failure twice; {@link #placeQueued} then places it there.
+   */
+  private void restartInPlace(AgentWorktree agent, Workspace slot) {
+    Instant now = Instant.now();
+    Requeued asked = slotStarts.get(slot.id);
+    if (asked != null && asked.notBefore().isAfter(now)) {
+      return;
+    }
+    Requeued next =
+        asked == null ? new Requeued(1, now.plus(REQUEUE_BACKOFF)) : again(asked, now);
+    slotStarts.put(slot.id, next);
+    LOG.infof(
+        "Agent %s starts its failed workspace %s again in place, keeping its volume and the partial"
+            + " clone in it (failure %d in a row)%s",
+        agent.id,
+        slot.id,
+        Integer.valueOf(agent.provisionFailures),
+        next.times() > 1 ? ", ask " + next.times() + " in a row" : "");
+    submitSlotStart(slot.id);
   }
 
   /**
@@ -2926,6 +3037,11 @@ public class AgentService {
    * ProvisionFailures#cause}). The {@link #provisionFailureLimit}-th is not requeued: the agent is
    * STOPPED and its item blocked ({@link #stopForProvisionFailures}), where it used to be queued for
    * slot after slot, forever, while its item read PROVISIONING.
+   *
+   * <p>A TARGET slot is not always retired (qits-3002): below that limit, and unless its error reads
+   * as a corrupt clone, the slot is kept for the agent ({@link #keptFor}) and {@link #placeQueued}
+   * starts it again in place, so the next provision resumes the partial clone in its volume. The
+   * count above is the same either way: one per failure, across the in-place restarts.
    */
   private void requeueFromFailed(AgentWorktree agent, Workspace workspace) {
     String why =
@@ -2967,7 +3083,10 @@ public class AgentService {
                     row.provisionFailureCause = cause;
                     row.provisionFailureSlots = slots;
                   }
-                  return new Object[] {times, slots};
+                  // Kept for its next start (qits-3002), read on the row as it now stands.
+                  boolean inPlace =
+                      row.runState == AgentRunState.QUEUED && keptFor(row, workspace);
+                  return new Object[] {times, slots, inPlace};
                 });
     started.remove(agent.id);
     if (taken == null) {
@@ -2975,6 +3094,7 @@ public class AgentService {
     }
     int times = (Integer) taken[0];
     String slots = (String) taken[1];
+    boolean inPlace = (Boolean) taken[2];
     Instant now = Instant.now();
     noteProvisionFailure(agent.repositoryId, cause, now);
     if (provisionFailureLimit > 0 && times >= provisionFailureLimit) {
@@ -2988,7 +3108,9 @@ public class AgentService {
             + workspace.id
             + " did not come up ("
             + why
-            + "); the agent is queued for another workspace"
+            + (inPlace
+                ? "); the agent is queued to start it again in place, keeping its partial clone"
+                : "); the agent is queued for another workspace")
             + (again.times() > 1
                 ? ", not before " + again.notBefore() + " (failure " + again.times() + " in a row)"
                 : "")
@@ -3915,7 +4037,10 @@ public class AgentService {
             .allMatch(a -> a.state == AgentState.ACTIVE && a.runState == AgentRunState.STOPPED);
   }
 
-  /** Step 6: a slot workspace with no live agent goes (D2), container, volume and credential. */
+  /**
+   * Step 6: a slot workspace with no live agent goes (D2), container, volume and credential — but
+   * one a queued agent is to start over again in place is kept (qits-3002, {@link #ownFailedSlot}).
+   */
   void removeEmptyWorkspaces() {
     synchronized (passLock) {
       Instant orphanBefore = Instant.now().minus(ORPHAN_SLOT_GRACE);
@@ -3924,7 +4049,18 @@ public class AgentService {
               .call(
                   () -> {
                     List<Workspace> out = new ArrayList<>();
+                    // Kept for a queued agent to start over again in place (qits-3002).
+                    Set<Long> kept = new HashSet<>();
+                    for (AgentWorktree queued : agents.findQueued()) {
+                      Workspace own = ownFailedSlot(queued);
+                      if (own != null) {
+                        kept.add(own.id);
+                      }
+                    }
                     for (Workspace workspace : workspaceRepository.findActiveSlots()) {
+                      if (kept.contains(workspace.id)) {
+                        continue;
+                      }
                       List<AgentWorktree> all = agents.findByWorkspace(workspace.id);
                       boolean anyLive = all.stream().anyMatch(a -> a.state != AgentState.REMOVED);
                       if (anyLive) {
