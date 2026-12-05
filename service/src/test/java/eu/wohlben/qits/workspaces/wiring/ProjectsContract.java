@@ -71,6 +71,9 @@ import java.util.Map;
  *       blocks its item with {@code setWorkBlocked}, reading whether it is blocked now; where that
  *       door refuses this service, it says the reason with {@code addWorkComment}, read by its
  *       status alone.
+ *   <li>{@code EventTwins.fill}, a schedule (epic qits-2909, qits-2953) — every lifecycle event
+ *       names its project by the slug: {@link ProjectSlugs} reads the project list with {@code
+ *       listProjects} and keeps it, binding each entry's id and slug and nothing else.
  * </ul>
  */
 final class ProjectsContract {
@@ -125,6 +128,13 @@ final class ProjectsContract {
   static final String TICKET_WITH_A_COMMENT = "a ticket with a comment";
   static final String ADD_WORK_COMMENT = "addWorkComment";
 
+  static final String TWO_PROJECTS = "two projects exist";
+  static final String LIST_PROJECTS = "listProjects";
+
+  /** The publishing thread, where an event's project id becomes its slug (qits-2953). */
+  static final Trigger PUBLISH =
+      Trigger.schedule("EventTwins.fill (the slug a lifecycle event names its project by)");
+
   /** The scheduler's pass, which stops an agent for its provision failures (qits-3007). */
   static final Trigger RECONCILE = Trigger.schedule("AgentService.reconcile");
 
@@ -139,7 +149,8 @@ final class ProjectsContract {
       AgentWaitingReporter reporter,
       WaitSubjectResolver subjects,
       WorkItemLookup workItems,
-      HttpWorkItemBlocker blocker) {}
+      HttpWorkItemBlocker blocker,
+      ProjectSlugs slugs) {}
 
   /** What the consumer does with the clients for one row, asserting what that code path reads. */
   @FunctionalInterface
@@ -344,6 +355,18 @@ final class ProjectsContract {
   private static final Call COMMENT =
       (clients, params) -> clients.blocker().comment(params.get("qualifiedId"), STOP_REASON);
 
+  /**
+   * A listed project's id is named by the slug the recording gives it (qits-2953). The first entry
+   * only: the pact's type matcher answers every entry with the first one's example.
+   */
+  private static final Call SLUGS =
+      (clients, params) -> {
+        JsonNode project =
+            GoldenMasters.json(TWO_PROJECTS, LIST_PROJECTS).path("entries").path(0).path("project");
+        assertEquals(
+            project.path("slug").asText(), clients.slugs().logicalId(project.path("id").asText()));
+      };
+
   static final List<Case> CASES =
       List.of(
           new Case(
@@ -487,7 +510,13 @@ final class ProjectsContract {
               ADD_WORK_COMMENT,
               new PactDslJsonBody().stringType("body", "Blocked: " + STOP_REASON),
               READS_NOTHING,
-              COMMENT));
+              COMMENT),
+          new Case(
+              PUBLISH,
+              TWO_PROJECTS,
+              LIST_PROJECTS,
+              List.of("$.entries[*].project.id", "$.entries[*].project.slug"),
+              SLUGS));
 
   private ProjectsContract() {}
 

@@ -1729,6 +1729,11 @@ payload's top-level fields:
 
 The rules they keep:
 
+- **`projectId` is the project's slug** (epic qits-2909, qits-2953): `EventTwins` replaces a UUID
+  `projectId` on the publishing thread with the slug `wiring/ProjectSlugs` reads from qits-projects'
+  `listProjects` (kept, re-read on an unknown id at most once a minute, or after 15 minutes). A
+  project no list names, or no `qits` bearer, keeps the UUID, and the event is published anyway;
+  every consumer reads either form. Rows, the API and the wait doors keep the id.
 - **Ids are strings, flat and top-level.** `workspaceId` is the workspace ROW id (the number in
   `/workspaces/daemon/<id>`), not the `ws-…` name; `workId` is the agent row's `work_id`. An absent
   value (a never-placed agent's workspace) is an absent key.
@@ -2158,7 +2163,8 @@ backend of one component stay apart. Pact V4. Three test classes in `service/…
   `reportWorkAgentWaiting` (no `sessionId`). The schedule `AgentService.reconcile` (qits-3007)
   blocks the item of an agent stopped for its provision failures with `setWorkBlocked` in `a
   reported ticket`, falling back to `addWorkComment` in `a ticket with a comment` where the block is
-  refused (`HttpWorkItemBlocker`). The class javadoc traces each one from the call
+  refused (`HttpWorkItemBlocker`). The schedule `EventTwins.fill` (epic qits-2909, qits-2953) reads
+  `listProjects` in `two projects exist` for each project's id and slug (`ProjectSlugs`). The class javadoc traces each one from the call
   site up; renaming an `operationId` renames a trigger in the pact.
 - `ProjectsConsumerPactTest` — a real `HttpRepositoryLookup` with the real generated REST clients
   against a pact-jvm mock server, one mock server per row. **A `@QuarkusTest`, by necessity**: the

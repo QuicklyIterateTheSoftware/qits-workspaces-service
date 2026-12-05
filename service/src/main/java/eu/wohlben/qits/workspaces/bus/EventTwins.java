@@ -4,6 +4,7 @@ import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.workspaces.control.RepositoryLookup;
 import eu.wohlben.qits.workspaces.control.WorkItemLookup;
 import eu.wohlben.qits.workspaces.wiring.IdpUserNames;
+import eu.wohlben.qits.workspaces.wiring.ProjectSlugs;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.lang.reflect.Constructor;
@@ -37,6 +38,11 @@ import org.jboss.logging.Logger;
  * person's UUID subject is named by their qits-idp username, an agent's or service client's {@code
  * tok-…} id passes through unchanged. {@link IdpUserNames} keeps its own list and pace; a lookup
  * that fails leaves the name out, and the event is published anyway.
+ *
+ * <p><b>{@code projectId} is the project's slug</b> (phase B of epic qits-2909): the project's one
+ * field that is replaced rather than twinned, as the owner ruled. A UUID {@code projectId} becomes
+ * the slug {@link ProjectSlugs} names; a value that is not a UUID, or a project no list can name,
+ * goes out unchanged, and every consumer reads either form.
  */
 @ApplicationScoped
 public class EventTwins {
@@ -51,6 +57,8 @@ public class EventTwins {
   @Inject WorkItemLookup workItems;
 
   @Inject IdpUserNames userNames;
+
+  @Inject ProjectSlugs projectSlugs;
 
   Clock clock = Clock.systemUTC();
 
@@ -71,6 +79,7 @@ public class EventTwins {
     int repoName = -1;
     int workQualifiedId = -1;
     int byName = -1;
+    int projectId = -1;
     String repositoryId = null;
     String workId = null;
     String by = null;
@@ -83,6 +92,7 @@ public class EventTwins {
           case "repoName" -> repoName = i;
           case "workQualifiedId" -> workQualifiedId = i;
           case "byName" -> byName = i;
+          case "projectId" -> projectId = types[i] == String.class ? i : -1;
           case "by" -> by = values[i] instanceof String s ? s : null;
           case "repositoryId" -> repositoryId = values[i] instanceof String s ? s : null;
           case "workId" -> workId = values[i] instanceof String s ? s : null;
@@ -108,6 +118,13 @@ public class EventTwins {
         String name = userName(by);
         if (name != null) {
           values[byName] = name;
+          changed = true;
+        }
+      }
+      if (projectId >= 0 && values[projectId] instanceof String id) {
+        String slug = projectSlug(id);
+        if (slug != null && !slug.equals(id)) {
+          values[projectId] = slug;
           changed = true;
         }
       }
@@ -152,6 +169,15 @@ public class EventTwins {
       return userNames.of(subject).orElse(null);
     } catch (RuntimeException unreachable) {
       LOG.debugf("no name for %s: %s", subject, unreachable.toString());
+      return null;
+    }
+  }
+
+  private String projectSlug(String projectId) {
+    try {
+      return projectSlugs.logicalId(projectId);
+    } catch (RuntimeException unreachable) {
+      LOG.debugf("no slug for %s: %s", projectId, unreachable.toString());
       return null;
     }
   }

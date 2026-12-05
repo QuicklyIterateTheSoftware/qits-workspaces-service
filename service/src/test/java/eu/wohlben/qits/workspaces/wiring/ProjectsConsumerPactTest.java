@@ -56,7 +56,8 @@ public class ProjectsConsumerPactTest {
                             reporterAgainst(mockServer.getUrl()),
                             subjectsAgainst(mockServer.getUrl()),
                             workItemsAgainst(mockServer.getUrl()),
-                            blockerAgainst(mockServer.getUrl())),
+                            blockerAgainst(mockServer.getUrl()),
+                            slugsAgainst(mockServer.getUrl())),
                         GoldenMasters.params(row.state()));
                 return null;
               });
@@ -163,6 +164,16 @@ public class ProjectsConsumerPactTest {
             .baseUri(java.net.URI.create(baseUrl))
             .build(ProjectsWorkBlocks.class);
     return blocker;
+  }
+
+  /** The shipped {@link ProjectSlugs} with the real generated client and a bearer (qits-2953). */
+  static ProjectSlugs slugsAgainst(String baseUrl) {
+    return ProjectSlugs.over(
+        io.quarkus.rest.client.reactive.QuarkusRestClientBuilder.newBuilder()
+            .baseUri(java.net.URI.create(baseUrl))
+            .build(ProjectsProjects.class),
+        () -> java.util.Optional.of("Bearer contract"),
+        java.time.Clock.systemUTC());
   }
 
   private static String describe(PactVerificationResult result) {

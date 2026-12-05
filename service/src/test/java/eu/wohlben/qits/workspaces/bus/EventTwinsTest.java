@@ -8,12 +8,15 @@ import eu.wohlben.qits.eventstream.QitsEvent;
 import eu.wohlben.qits.workspaces.control.FakeRepositoryLookup;
 import eu.wohlben.qits.workspaces.control.FakeWorkItemLookup;
 import eu.wohlben.qits.workspaces.control.WorkItemLookup;
+import eu.wohlben.qits.workspaces.events.AgentActivityChanged;
 import eu.wohlben.qits.workspaces.events.AgentPlaced;
 import eu.wohlben.qits.workspaces.events.AgentStopped;
 import eu.wohlben.qits.workspaces.events.DeskWaitClosed;
 import eu.wohlben.qits.workspaces.events.WorkspaceStarted;
 import eu.wohlben.qits.workspaces.wiring.IdpUserNames;
 import eu.wohlben.qits.workspaces.wiring.IdpUserSubjects;
+import eu.wohlben.qits.workspaces.wiring.ProjectSlugs;
+import eu.wohlben.qits.workspaces.wiring.ProjectsProjects;
 import jakarta.ws.rs.ProcessingException;
 import java.time.Clock;
 import java.time.Instant;
@@ -31,11 +34,14 @@ class EventTwinsTest {
   static final String WORK = "22222222-2222-7222-8222-222222222222";
   static final Instant T0 = Instant.parse("2026-12-01T00:00:00Z");
   static final String ANNA = "0e6b4f39-6f0e-4a55-9a1e-0c3a1e7c2a11";
+  static final String PROJECT = "8273c743-e0bb-4d93-90d4-391aa10d9151";
 
   FakeRepositoryLookup repositories = new FakeRepositoryLookup();
   FakeWorkItemLookup workItems = new FakeWorkItemLookup();
   EventTwins twins = new EventTwins();
   FakeIdp idp = new FakeIdp();
+  List<ProjectsProjects.Entry> projects = new ArrayList<>();
+  boolean projectsFailing;
 
   @BeforeEach
   void wire() {
@@ -46,6 +52,17 @@ class EventTwinsTest {
         IdpUserNames.over(
             idp.client(), () -> Optional.of("Bearer t"), Clock.fixed(T0, ZoneOffset.UTC));
     idp.answer = List.of(new IdpUserSubjects.SubjectView(ANNA, "anna"));
+    twins.projectSlugs =
+        ProjectSlugs.over(
+            authorization -> {
+              if (projectsFailing) {
+                throw new ProcessingException("qits-projects unreachable");
+              }
+              return new ProjectsProjects.ListResponse(List.copyOf(projects));
+            },
+            () -> Optional.of("Bearer t"),
+            Clock.fixed(T0, ZoneOffset.UTC));
+    projects.add(new ProjectsProjects.Entry(new ProjectsProjects.Project(PROJECT, "qits")));
     repositories.registerNamed(REPO, "main", "qits-qits");
     workItems.add(new WorkItemLookup.WorkItem(WORK, "qits-2909", "EPIC", "qits"));
   }
@@ -144,6 +161,35 @@ class EventTwinsTest {
         (AgentStopped) twins.fill(new AgentStopped("agent-1", WORK, "7", REPO, null, "RUNNING", T0));
     assertNull(stopped.byName());
     assertEquals(List.of(), idp.calls);
+  }
+
+  @Test
+  void aProjectIdBecomesTheProjectsSlug() {
+    AgentActivityChanged original =
+        new AgentActivityChanged("agent-1", WORK, "7", REPO, PROJECT, "IDLE", null, T0);
+    AgentActivityChanged changed = (AgentActivityChanged) twins.fill(original);
+    assertEquals("qits", changed.projectId());
+    assertEquals(original.eventId(), changed.eventId());
+    assertEquals("qits-qits", changed.repoName(), "the twins are filled beside it");
+  }
+
+  @Test
+  void aProjectNoListNamesKeepsItsId() {
+    String unknown = "33333333-3333-7333-8333-333333333333";
+    AgentActivityChanged changed =
+        (AgentActivityChanged)
+            twins.fill(new AgentActivityChanged("agent-1", WORK, "7", REPO, unknown, "IDLE", null, T0));
+    assertEquals(unknown, changed.projectId());
+  }
+
+  @Test
+  void anUnreachableProjectListKeepsTheIdAndTheEventIsStillPublished() {
+    projectsFailing = true;
+    AgentActivityChanged changed =
+        (AgentActivityChanged)
+            twins.fill(new AgentActivityChanged("agent-1", WORK, "7", REPO, PROJECT, "IDLE", null, T0));
+    assertEquals(PROJECT, changed.projectId());
+    assertEquals("qits-qits", changed.repoName());
   }
 
   static final class FakeIdp {
