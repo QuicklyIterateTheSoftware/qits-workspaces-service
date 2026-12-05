@@ -1,6 +1,9 @@
 package eu.wohlben.qits.workspaces.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +37,31 @@ class ProvisionFailuresTest {
     String full = "1,2,3,4,5,6,7,8,9,10";
     assertEquals("2,3,4,5,6,7,8,9,10,11", ProvisionFailures.slots(full, true, 11L));
     assertEquals("workspace 5, workspace 7", ProvisionFailures.describeSlots("5,7"));
+  }
+
+  @Test
+  void aCorruptCloneDiscardsTheVolumeAndADeadlineKeepsIt() {
+    // qits-3002: what a failed slot's volume is kept for, and what it is discarded for.
+    assertFalse(
+        ProvisionFailures.discardsVolume(
+            "Workspace ws-1abc did not finish provisioning within 600s"));
+    assertFalse(ProvisionFailures.discardsVolume("git clone exited 128 (http://h/git/p/w)"));
+    assertFalse(ProvisionFailures.discardsVolume(null));
+    assertTrue(
+        ProvisionFailures.discardsVolume(
+            "the existing checkout at /workspace is not a usable checkout: it has no HEAD commit"));
+    assertTrue(
+        ProvisionFailures.discardsVolume(
+            "could not align the existing checkout with its project-scoped origin"));
+    assertTrue(ProvisionFailures.discardsVolume("fatal: loose object abc is CORRUPT"));
+    assertTrue(ProvisionFailures.discardsVolume("fatal: not a git repository: /workspace/.git"));
+  }
+
+  @Test
+  void theLastSlotIsTheNewest() {
+    assertEquals(7L, ProvisionFailures.lastSlot("5,7"));
+    assertEquals(7L, ProvisionFailures.lastSlot("7"));
+    assertNull(ProvisionFailures.lastSlot(null));
+    assertNull(ProvisionFailures.lastSlot("x"));
   }
 }

@@ -2024,6 +2024,116 @@ public class AgentServiceTest {
     assertEquals(1, requeued.provisionFailures);
   }
 
+  /**
+   * A TARGET slot whose self-provision failed, past the orphan grace, as a provision deadline leaves
+   * it: FAILED with {@code error}, its lease gone.
+   */
+  private Long failedTargetSlot(String error) {
+    Long slot = runnerSlot();
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              Workspace row = workspaces.findById(slot);
+              row.runtimeStatus = WorkspaceRuntimeStatus.FAILED;
+              row.runtimeError = error;
+              workspaces
+                  .getEntityManager()
+                  .createNativeQuery("update workspace set created_at = ?1 where id = ?2")
+                  .setParameter(1, Instant.now().minusSeconds(3600))
+                  .setParameter(2, slot)
+                  .executeUpdate();
+            });
+    return slot;
+  }
+
+  private void failAgain(Long slot, String error) {
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              Workspace row = workspaces.findById(slot);
+              row.runtimeStatus = WorkspaceRuntimeStatus.FAILED;
+              row.runtimeError = error;
+              row.leaseId = null;
+            });
+  }
+
+  @Test
+  void aFailedTargetSlotIsStartedAgainInPlaceKeepingItsVolumeUntilTheLimit() {
+    // qits-3002 (qits-3001): each slot that failed at its deadline was discarded with its volume,
+    // and the requeued agent started a fresh clone of the wrapper and its submodules in a new one.
+    noLeaseWaits();
+    String deadline = "Workspace ws-1abc did not finish provisioning within 600s";
+    Long slot = failedTargetSlot(deadline);
+    UUID id = agentIn(slot, false, AgentRunState.RUNNING);
+    createdAgents.add(id);
+    String agentId = id.toString();
+
+    service.reconcile();
+
+    AgentWorktree requeued = row(agentId);
+    assertEquals(AgentRunState.QUEUED, requeued.runState, "not placed in a FAILED slot");
+    assertNull(requeued.workspaceId);
+    assertEquals(1, requeued.provisionFailures, "the qits-3007 count is the same");
+    assertTrue(requeued.startRefusal.contains("again in place"), requeued.startRefusal);
+    assertEquals(
+        WorkspaceStatus.ACTIVE, workspace(slot).status, "kept, past the orphan grace and empty");
+
+    // The next pass starts the same row again: its lease is the row's own, so qits-system grants
+    // it on the target that holds its work volume.
+    service.reconcile();
+    service.awaitSlotStartsIdle();
+    Workspace restarted = workspace(slot);
+    assertEquals(WorkspaceRuntimeStatus.QUEUED, restarted.runtimeStatus);
+    assertNotNull(restarted.leaseId, "a new lease of the same row");
+    assertEquals(slot.longValue(), targets.request(restarted.leaseId).rowId());
+    assertEquals(AgentRunState.QUEUED, row(agentId).runState, "placed once it left FAILED");
+
+    service.reconcile();
+    AgentWorktree placed = row(agentId);
+    assertEquals(slot, placed.workspaceId, "placed back in its own slot, not a fresh one");
+    assertEquals(AgentRunState.RUNNING, placed.runState);
+    assertEquals(1, slots().size(), "no further slot was made for it");
+
+    // It fails again the same way: counted once more, and the slot is still kept.
+    failAgain(slot, deadline);
+    service.reconcile();
+    AgentWorktree second = row(agentId);
+    assertEquals(2, second.provisionFailures, "one per failure, across the in-place restarts");
+    assertEquals(AgentRunState.QUEUED, second.runState);
+    assertEquals(WorkspaceStatus.ACTIVE, workspace(slot).status);
+
+    // The third reaches the qits-3007 limit: STOPPED, and the slot goes with its volume.
+    service.awaitSlotStartsIdle();
+    placeIn(id, slot);
+    failAgain(slot, deadline);
+    service.reconcile();
+    AgentWorktree stopped = row(agentId);
+    assertEquals(AgentRunState.STOPPED, stopped.runState);
+    assertTrue(stopped.startRefusal.contains("3 times in a row"), stopped.startRefusal);
+    assertEquals(WorkspaceStatus.ABANDONED, workspace(slot).status, "discarded at the limit");
+    service.awaitSlotStartsIdle();
+  }
+
+  @Test
+  void aFailedTargetSlotWhoseCloneIsCorruptIsDiscardedAndTheAgentGetsAFreshOne() {
+    // qits-3002: a cut-off clone the daemon calls unusable is not started over again.
+    noLeaseWaits();
+    Long slot =
+        failedTargetSlot(
+            "the existing checkout at /workspace is not a usable checkout: it has no HEAD commit,"
+                + " the trace of a clone that was cut off");
+    UUID id = agentIn(slot, false, AgentRunState.RUNNING);
+    createdAgents.add(id);
+    String agentId = id.toString();
+
+    service.reconcile();
+
+    AgentWorktree requeued = row(agentId);
+    assertEquals(1, requeued.provisionFailures);
+    assertTrue(requeued.startRefusal.contains("another workspace"), requeued.startRefusal);
+    assertEquals(WorkspaceStatus.ABANDONED, workspace(slot).status, "its volume is discarded");
+  }
+
   @Test
   void aDifferentCauseStartsTheCountAgain() {
     // qits-3007: only failures in a row with the same cause add up to a stop.

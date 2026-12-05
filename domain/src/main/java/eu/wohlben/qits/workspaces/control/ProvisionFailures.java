@@ -72,6 +72,48 @@ final class ProvisionFailures {
         ", ", Arrays.stream(slots.split(",")).map(s -> "workspace " + s.trim()).toList());
   }
 
+  /**
+   * What in a slot's runtime error says its volume is not worth starting over again (qits-3002): a
+   * clone git itself calls corrupt, or the daemon's "not a usable checkout" for a {@code .git} a
+   * cut-off clone left with no commit (qits-workspace-daemon's {@code Provisioner}).
+   */
+  private static final List<String> VOLUME_DISCARDING =
+      List.of(
+          "not a usable checkout",
+          "could not align the existing checkout",
+          "not a git repository",
+          "corrupt",
+          "bad object",
+          "missing object",
+          "unable to read",
+          "invalid object",
+          "bad config");
+
+  /**
+   * Whether a slot that failed with {@code runtimeError} has a volume to discard rather than keep
+   * for its agent's next start (qits-3002): its git work reads as corrupt.
+   */
+  static boolean discardsVolume(String runtimeError) {
+    if (runtimeError == null || runtimeError.isBlank()) {
+      return false;
+    }
+    String error = runtimeError.toLowerCase(Locale.ROOT);
+    return VOLUME_DISCARDING.stream().anyMatch(error::contains);
+  }
+
+  /** The slot a failure was last counted in: the last of {@code provision_failure_slots}, or null. */
+  static Long lastSlot(String slots) {
+    if (slots == null || slots.isBlank()) {
+      return null;
+    }
+    String[] all = slots.split(",");
+    try {
+      return Long.valueOf(all[all.length - 1].trim());
+    } catch (NumberFormatException unreadable) {
+      return null;
+    }
+  }
+
   private static String lower(String value) {
     return value == null ? null : value.toLowerCase(Locale.ROOT);
   }
