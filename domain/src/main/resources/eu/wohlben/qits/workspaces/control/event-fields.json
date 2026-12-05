@@ -29,7 +29,8 @@
     "On 2026-12-01 (epic qits-2909): the readable twins, qits-workspaces' repoName and workQualifiedId (qits-2953) and qits-system's TargetLeaseChanged targetName (qits-2956).",
     "On 2026-12-02 (epic qits-2909): AgentStopped's byName (qits-2953) and qits-network-access's PeerRegistered ownerName and targetName (qits-2958).",
     "On 2026-12-03 (epic qits-2909): qits-projects' readable twins (qits-2952): changedByName (IdeaCreated, IdeaUpdated, IdeaArchived, IdeaUnarchived, EntityCommented, EntityTransitioned entities[]), movedByName (ReleaseRequestSourceMoved), authorNames (ApprovalRequirementChanged), qualifiedId (EntityCommented, EntityTransitioned entities[]) and parentQualifiedId (EntityTransitioned entities[]).",
-    "On 2026-12-04 (qits-3038): qits-projects' RefinementRoomChanged."
+    "On 2026-12-04 (qits-3038): qits-projects' RefinementRoomChanged.",
+    "On 2026-12-05 (qits-3214): fields published but never transcribed, found by comparing live payloads: projectId (TargetLeaseChanged, DeploymentQueued, DeploymentStarted, DeploymentActive, DeploymentFailed; qits-2907), authorName and rootEntityId (EntityCommented), releaseRequestQualifiedId (SoftwareRelease) and deployHold (SoftwareRelease, SCMRelease). Pinning the foreign entries is qits-3226."
   ],
   "events": {
     "BuildStatusChanged": {
@@ -74,10 +75,12 @@
       "runId": "scalar"
     },
     "SoftwareRelease": {
+      "deployHold": "scalar",
       "packageName": "scalar",
       "packageType": "scalar",
       "priority": "scalar",
       "projectId": "scalar",
+      "releaseRequestQualifiedId": "scalar",
       "repoId": "scalar",
       "repoName": "scalar",
       "repository": "scalar",
@@ -125,6 +128,7 @@
       "archetype": "scalar",
       "author": "scalar",
       "authorAgentOf": "scalar",
+      "authorName": "scalar",
       "changedBy": "scalar",
       "changedByName": "scalar",
       "commentId": "scalar",
@@ -134,6 +138,7 @@
       "number": "scalar",
       "projectId": "scalar",
       "qualifiedId": "scalar",
+      "rootEntityId": "scalar",
       "title": "scalar"
     },
     "BranchDeliveryChanged": {
@@ -157,6 +162,7 @@
     "SCMRelease": {
       "branch": "scalar",
       "commitSha": "scalar",
+      "deployHold": "scalar",
       "priority": "scalar",
       "projectId": "scalar",
       "releaseRequestId": "scalar",
@@ -311,6 +317,7 @@
       "oomScope": "scalar",
       "ownerApp": "scalar",
       "ownerRef": "scalar",
+      "projectId": "scalar",
       "slotType": "scalar",
       "state": "scalar",
       "targetId": "scalar",
@@ -366,6 +373,7 @@
       "deploymentId": "scalar",
       "environmentId": "scalar",
       "environmentName": "scalar",
+      "projectId": "scalar",
       "queuedAt": "scalar",
       "runId": "scalar",
       "version": "scalar"
@@ -376,6 +384,7 @@
       "deploymentId": "scalar",
       "environmentId": "scalar",
       "environmentName": "scalar",
+      "projectId": "scalar",
       "runId": "scalar",
       "startedAt": "scalar",
       "version": "scalar"
@@ -406,6 +415,7 @@
           "subpath": "scalar"
         }
       ],
+      "projectId": "scalar",
       "runId": "scalar",
       "variant": "scalar",
       "version": "scalar"
@@ -418,6 +428,7 @@
       "environmentId": "scalar",
       "environmentName": "scalar",
       "finishedAt": "scalar",
+      "projectId": "scalar",
       "runId": "scalar",
       "status": "scalar",
       "variant": "scalar",

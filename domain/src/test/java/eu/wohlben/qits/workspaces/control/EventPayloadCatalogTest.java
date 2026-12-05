@@ -281,4 +281,23 @@ class EventPayloadCatalogTest {
         refused("ErrorIssueRegressed", Condition.exact("regression", "2"))
             .contains("did you mean 'regressions'?"));
   }
+
+  /**
+   * qits-3214: fields their publishers carry but nobody transcribed, found against live payloads.
+   * {@code projectId?} on TargetLeaseChanged is the wait that was refused.
+   */
+  @Test
+  void theFieldsQits3214FoundMissingAreAdmitted() {
+    admitted("TargetLeaseChanged", Condition.exists("projectId"));
+    admitted("TargetLeaseChanged", Condition.exact("projectId", "qits"), Condition.exact("targetName", "w"));
+    for (String deployment :
+        List.of("DeploymentQueued", "DeploymentStarted", "DeploymentActive", "DeploymentFailed")) {
+      admitted(deployment, Condition.exact("projectId", "qits"));
+    }
+    admitted("EntityCommented", Condition.exact("authorName", "developer"));
+    admitted("EntityCommented", Condition.exact("rootEntityId", "e"));
+    admitted("SoftwareRelease", Condition.exact("releaseRequestQualifiedId", "qits-qits-rr-1"));
+    admitted("SoftwareRelease", Condition.exact("deployHold", "true"));
+    admitted("SCMRelease", Condition.exact("deployHold", "true"));
+  }
 }
