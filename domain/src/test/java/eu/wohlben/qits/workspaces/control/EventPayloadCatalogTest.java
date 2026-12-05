@@ -300,4 +300,27 @@ class EventPayloadCatalogTest {
     admitted("SoftwareRelease", Condition.exact("deployHold", "true"));
     admitted("SCMRelease", Condition.exact("deployHold", "true"));
   }
+
+  /**
+   * qits-3226: the six events in the stream that had no entry, so a wait naming one was refused as
+   * an event the platform does not publish.
+   */
+  @Test
+  void theEventsQits3226FoundUncataloguedAreAdmitted() {
+    admitted("EntityCreated", Condition.exact("qualifiedId", "qits-1"), Condition.exact("projectId", "qits"));
+    admitted("EntityCreated", Condition.exact("rootEntityId", "e"), Condition.exact("changedByName", "developer"));
+    admitted("ProcessRunChanged", Condition.exact("runId", "r"), Condition.exact("status", "SUCCEEDED"));
+    admitted("ProcessRunChanged", Condition.exact("dryRun", "true"), Condition.exists("finishedAt"));
+    admitted("ProcessRunStepChanged", Condition.exact("stepId", "build"), Condition.exact("kind", "k"));
+    admitted("TargetDeleted", Condition.exact("targetName", "w"));
+    admitted("TargetDeleted", Condition.exact("targetId", "t"));
+    admitted("ApplicationRollbackRequested", Condition.exact("applicationName", "qits-ci"), Condition.exists("projectId"));
+    admitted("EntityBlockChanged", Condition.exact("blocked", "true"), Condition.exact("neededBy[]", "x"));
+    assertTrue(
+        refused("EntityBlockChanged", Condition.exact("neededBy", "x")).contains("is a list"),
+        "neededBy is a list of ids");
+    assertTrue(
+        refused("TargetDeleted", Condition.exists("occurredAt")).contains("rides the envelope"),
+        "occurredAt is the envelope's, not a payload field");
+  }
 }

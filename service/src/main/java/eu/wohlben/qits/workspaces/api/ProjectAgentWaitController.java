@@ -3,6 +3,7 @@ package eu.wohlben.qits.workspaces.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.workspaces.api.AgentWaitController.CreateWaitRequest;
 import eu.wohlben.qits.workspaces.control.AgentWaits;
+import eu.wohlben.qits.workspaces.control.LiveEventFields;
 import eu.wohlben.qits.workspaces.control.WorkItemLookup;
 import eu.wohlben.qits.workspaces.dto.AgentWaitDto;
 import eu.wohlben.qits.workspaces.dto.ProjectAgentWaitView;
@@ -56,6 +57,8 @@ public class ProjectAgentWaitController {
       "Not a project agent: `qits:agent` with `context_kind` project-agent and a `project` claim.";
 
   @Inject AgentWaits waits;
+
+  @Inject LiveEventFields fields;
 
   @Inject SecurityIdentity identity;
 
@@ -129,7 +132,7 @@ public class ProjectAgentWaitController {
     }
     CreateWaitRequest declaration = request.declaration();
     // The body's own checks first: they cost no call to qits-projects.
-    var selection = AgentWaitController.selectionOf(declaration);
+    var selection = AgentWaitController.selectionOf(declaration, fields);
     var timeout = AgentWaitController.timeoutOf(declaration);
     WorkItemLookup.WorkItem item = waits.requireProjectAgentWork(caller.projectId(), request.work());
     UUID workId;
