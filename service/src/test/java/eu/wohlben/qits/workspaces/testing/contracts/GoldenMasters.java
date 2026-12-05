@@ -115,9 +115,6 @@ public final class GoldenMasters {
   /** qits-ci: the run read a declared wait on a run makes (epic qits-1681). */
   public static final Provider CI = new Provider("qits-ci-service", "qits-ci");
 
-  /** qits-toggles: the githost toggle reads (qits-3142, remove with qits-3168). */
-  public static final Provider TOGGLES = new Provider("qits-toggles-service", "qits-toggles");
-
   /** The provider, as the pact names it: the repository name, never the bare application name. */
   public static final String PROVIDER = PROJECTS.repository();
 
@@ -769,11 +766,6 @@ public final class GoldenMasters {
 
   /** The recorded body cut to {@code consumes}, with the index's matchers. */
   static DslPart responseBody(Operation op, List<String> consumes) {
-    JsonNode whole = json(op.provider(), op.state(), op.operationId());
-    if (whole.isBoolean() && consumes.equals(A_JSON_BODY)) {
-      // A bare JSON boolean (qits-toggles' getToggleBoolean): any boolean answers it.
-      return PactDslJsonRootValue.booleanType(whole.asBoolean());
-    }
     JsonNode recorded = prune(json(op.provider(), op.state(), op.operationId()), consumes, op);
     if (recorded.isArray()) {
       return rootArray(Shape.of(recorded), op);

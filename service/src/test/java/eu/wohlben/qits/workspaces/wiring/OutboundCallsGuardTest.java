@@ -43,8 +43,7 @@ import org.junit.jupiter.api.Test;
  *       module's compiled classes, every method carrying an HTTP method — its {@code configKey}
  *       names the provider, its {@code @Path}s the route. It needs a row (live or pending) whose
  *       operation the provider records under that method and route, in {@link ProjectsContract},
- *       {@link IdpContract}, {@code SystemContract}, {@link CiContract} (epic qits-1681) or {@link
- *       TogglesContract} (qits-3142).
+ *       {@link IdpContract}, {@code SystemContract} or {@link CiContract} (epic qits-1681).
  *   <li><b>{@code qits-containers-client}</b>: every {@link ContainersClient} method this module's
  *       compiled classes reference — read by the client kit's own {@link ClientUsage#scan}
  *       (qits-1163) — needs a {@link ContainersContract} row for its operation, and one the kit
@@ -75,8 +74,7 @@ class OutboundCallsGuardTest {
           "qits-projects", new Base(GoldenMasters.PROJECTS, ""),
           "qits-system", new Base(GoldenMasters.SYSTEM, ""),
           "qits-ci", new Base(GoldenMasters.CI, ""),
-          "qits-events", new Base(EventsLogPactTest.EVENTS, ""),
-          "qits-toggles", new Base(GoldenMasters.TOGGLES, ""));
+          "qits-events", new Base(EventsLogPactTest.EVENTS, ""));
 
   /**
    * The route of each {@code SystemContract} operation, for while its rows wait (epic qits-1481):
@@ -321,9 +319,6 @@ class OutboundCallsGuardTest {
     }
     if (provider.equals(EventsLogPactTest.EVENTS)) {
       return List.of(EventsLogPactTest.OPERATION);
-    }
-    if (provider.equals(GoldenMasters.TOGGLES)) {
-      return TogglesContract.TABLE.rows().stream().map(ContractRow::operationId).toList();
     }
     if (provider.equals(GoldenMasters.CI)) {
       return CiContract.TABLE.rows().stream().map(ContractRow::operationId).toList();

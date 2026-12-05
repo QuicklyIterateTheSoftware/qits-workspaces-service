@@ -7,7 +7,6 @@ import eu.wohlben.qits.workspaces.daemonhost.WorkspaceDaemonContract;
 import eu.wohlben.qits.workspaces.targethost.SystemContract;
 import eu.wohlben.qits.workspaces.wiring.CiContract;
 import eu.wohlben.qits.workspaces.wiring.IdpContract;
-import eu.wohlben.qits.workspaces.wiring.TogglesContract;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * <b>The committed consumer pacts against qits-idp, qits-containers, qits-workspace-daemon</b>
- * (qits-1149), <b>qits-system</b> (epic qits-1481), <b>qits-ci</b> (epic qits-1681) <b>and
- * qits-toggles</b> (qits-3142), one {@link ContractTable} each. Plain JUnit: building and writing a pact needs no
+ * (qits-1149), <b>qits-system</b> (epic qits-1481) <b>and qits-ci</b> (epic qits-1681), one {@link ContractTable} each. Plain JUnit: building and writing a pact needs no
  * application. qits-projects' file is {@code ProjectsPactFileTest}'s.
  *
  * <p>Per table: the committed {@code pacts/qits-workspaces-service_<provider>.json} is what the live
@@ -36,8 +34,7 @@ class ConsumerPactFilesTest {
         ContainersContract.TABLE,
         WorkspaceDaemonContract.TABLE,
         SystemContract.TABLE,
-        CiContract.TABLE,
-        TogglesContract.TABLE);
+        CiContract.TABLE);
   }
 
   @ParameterizedTest

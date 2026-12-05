@@ -100,7 +100,6 @@ class WorkspaceContainerFactoryGoldenSpecTest {
         env QITS_WORKSPACE_DAEMON_URL=ws://qits:8080/workspaces/daemon/7
         env QITS_PLATFORM_MCP_URL=https://mcp.qits.test.wohlben.eu/mcp
         env QITS_WORKSPACE_DAEMON_GIT_BASE_URL=https://githost.qits.test.wohlben.eu/git
-        env QITS_WORKSPACE_DAEMON_GIT_PUSH_URL=https://githost.qits.test.wohlben.eu/git
         env QITS_WORKSPACE_DAEMON_API_BASE_PATH=/workspaces/container/7/
         env QITS_WORKSPACE_DAEMON_WORKSPACE_ID=work
         env QITS_WORKSPACE_DAEMON_REPOSITORY_ID=repo12345678abc
@@ -167,7 +166,6 @@ class WorkspaceContainerFactoryGoldenSpecTest {
         env QITS_WORKSPACE_DAEMON_URL=ws://qits:8080/workspaces/daemon/8
         env QITS_PLATFORM_MCP_URL=https://mcp.qits.test.wohlben.eu/mcp
         env QITS_WORKSPACE_DAEMON_GIT_BASE_URL=https://githost.qits.test.wohlben.eu/git
-        env QITS_WORKSPACE_DAEMON_GIT_PUSH_URL=https://githost.qits.test.wohlben.eu/git
         env QITS_WORKSPACE_DAEMON_API_BASE_PATH=/workspaces/container/8/
         env QITS_WORKSPACE_DAEMON_WORKSPACE_ID=admin
         env QITS_WORKSPACE_DAEMON_REPOSITORY_ID=repo12345678abc
@@ -245,7 +243,6 @@ class WorkspaceContainerFactoryGoldenSpecTest {
         env QITS_WORKSPACE_DAEMON_URL=wss://workspaces.qits.example.eu/workspaces/daemon/8
         env QITS_PLATFORM_MCP_URL=https://mcp.qits.example.eu/mcp
         env QITS_WORKSPACE_DAEMON_GIT_BASE_URL=https://githost.qits.example.eu/git
-        env QITS_WORKSPACE_DAEMON_GIT_PUSH_URL=https://githost.qits.example.eu/git
         env QITS_WORKSPACE_DAEMON_API_BASE_PATH=/workspaces/container/8/
         env QITS_WORKSPACE_DAEMON_WORKSPACE_ID=admin
         env QITS_WORKSPACE_DAEMON_REPOSITORY_ID=repo12345678abc

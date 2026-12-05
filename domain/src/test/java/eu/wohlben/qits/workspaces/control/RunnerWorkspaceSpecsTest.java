@@ -80,8 +80,7 @@ class RunnerWorkspaceSpecsTest {
         List.of(
             "QITS_WORKSPACE_DAEMON_URL",
             "QITS_PLATFORM_MCP_URL",
-            "QITS_WORKSPACE_DAEMON_GIT_BASE_URL",
-            "QITS_WORKSPACE_DAEMON_GIT_PUSH_URL");
+            "QITS_WORKSPACE_DAEMON_GIT_BASE_URL");
     List<String> paths =
         List.of("QITS_WORKSPACE_DAEMON_API_BASE_PATH");
     List<String> identity =
@@ -127,79 +126,10 @@ class RunnerWorkspaceSpecsTest {
     assertEquals("wss://workspaces.qits.wohlben.eu/workspaces/daemon/7", env.get(addresses.get(0)));
     assertEquals("https://mcp.qits.wohlben.eu/mcp", spec.env().get(addresses.get(1)));
     assertEquals("https://githost.qits.wohlben.eu/git", spec.env().get(addresses.get(2)));
-    assertEquals("https://githost.qits.wohlben.eu/git", spec.env().get(addresses.get(3)));
     assertEquals("wohlben.eu", spec.env().get("QITS_DOMAIN"));
     for (String key : addresses) {
       assertTrue(direct.containsKey(key), key);
     }
-  }
-
-  // --- the githost toggles (qits-3147, remove with qits-3168) --------------------------------------
-
-  private static RunnerLaunchSpec specWithToggles(java.util.Set<String> on) {
-    WorkspaceContainerFactory factory = WorkspaceContainerFactoryGoldenSpecTest.factory();
-    factory.gitHostToggles = StubInstance.<GitHostToggles>of(on::contains);
-    return specs(factory).compose(row(), PLANE);
-  }
-
-  @Test
-  void withEveryToggleOffTheLeaseEnvIsExactlyTodays() {
-    assertEquals(spec().env(), specWithToggles(java.util.Set.of()).env());
-  }
-
-  @Test
-  void agentReadsMoveTheCloneBaseAndTheHelpersHostAndKeepTheOtherOneAnswered() {
-    Map<String, String> env = specWithToggles(java.util.Set.of(GitHostToggles.AGENT_READS)).env();
-
-    assertEquals("https://githost-go.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_BASE_URL"));
-    // Agent reads move no pushes: the push base stays today's githost.
-    assertEquals(
-        "https://githost.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"));
-    assertEquals("githost-go.qits.wohlben.eu", env.get("QITS_GIT_AUTH_HOST"));
-    assertEquals("githost.qits.wohlben.eu", env.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
-  }
-
-  @Test
-  void writesAddAPushBaseAndTheGoHostToTheHelper() {
-    Map<String, String> env = specWithToggles(java.util.Set.of(GitHostToggles.WRITES)).env();
-
-    assertEquals("https://githost.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_BASE_URL"));
-    assertEquals(
-        "https://githost-go.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"));
-    assertEquals("githost.qits.wohlben.eu", env.get("QITS_GIT_AUTH_HOST"));
-    assertEquals("githost-go.qits.wohlben.eu", env.get("QITS_GIT_AUTH_EXTRA_HOSTS"));
-    List<String> keys = List.copyOf(env.keySet());
-    assertEquals(
-        keys.indexOf("QITS_WORKSPACE_DAEMON_GIT_BASE_URL") + 1,
-        keys.indexOf("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"),
-        "the push base right after the clone base");
-  }
-
-  @Test
-  void bothTogglesPutEveryGitCallOnTheGoHost() {
-    Map<String, String> env =
-        specWithToggles(java.util.Set.of(GitHostToggles.AGENT_READS, GitHostToggles.WRITES)).env();
-
-    assertEquals("https://githost-go.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_BASE_URL"));
-    assertEquals(
-        "https://githost-go.qits.wohlben.eu/git", env.get("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL"));
-    assertEquals("githost-go.qits.wohlben.eu", env.get("QITS_GIT_AUTH_HOST"));
-  }
-
-  @Test
-  void aTokenHoldingDirectRowFollowsTheTogglesToo() {
-    WorkspaceContainerFactory factory = WorkspaceContainerFactoryGoldenSpecTest.factory();
-    factory.credentials =
-        WorkspaceContainerFactoryGoldenSpecTest.tokenHolding("qits_tok_x", "tok-workspace-x");
-    factory.gitHostToggles =
-        StubInstance.<GitHostToggles>of(java.util.Set.of(GitHostToggles.WRITES)::contains);
-    Map<String, String> env =
-        factory.forWorkspace("repo12345678abc", "work", 7L, "task/a", "epic/b", "qits-614").env();
-
-    assertTrue(
-        env.get("QITS_WORKSPACE_DAEMON_GIT_PUSH_URL").startsWith("https://githost-go.qits."),
-        String.valueOf(env));
-    assertTrue(env.get("QITS_GIT_AUTH_EXTRA_HOSTS").startsWith("githost-go.qits."));
   }
 
   /**

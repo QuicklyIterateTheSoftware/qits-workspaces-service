@@ -85,8 +85,6 @@ public class RunnerWorkspaceSpecs {
       throw new IllegalStateException("A lease spec needs the address plane");
     }
     String image = plane.imageReference(factory.image());
-    // The githost toggles, read once at the lease's creation (qits-3147): a flip reaches the next one.
-    plane = plane.withGit(factory.gitHostChoice());
 
     Map<String, String> env = new LinkedHashMap<>();
     env.put("TZ", factory.containerTimezone());
