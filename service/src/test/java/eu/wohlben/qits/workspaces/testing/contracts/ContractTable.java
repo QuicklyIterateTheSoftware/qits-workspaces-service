@@ -238,10 +238,12 @@ public record ContractTable(
     assertEquals(provider.repository(), pact.path("provider").path("name").asText());
     JsonNode interactions = pact.path("interactions");
     assertEquals(live().size(), interactions.size(), "one interaction per live row");
+    // "call": a library's own call on this service's behalf, as qits-pact-consumer names it — the
+    // ingress gate's idp calls (qits-3260).
     Map<String, String> keyOfKind =
         Map.of(
             "operation", "operationId", "event", "event", "schedule", "schedule", "ui", "interaction",
-            "frame", "frame");
+            "frame", "frame", "call", "call");
     for (JsonNode interaction : interactions) {
       String description = interaction.path("description").asText();
       // A message is the provider's frame: what it is called and what caused it are both its own.

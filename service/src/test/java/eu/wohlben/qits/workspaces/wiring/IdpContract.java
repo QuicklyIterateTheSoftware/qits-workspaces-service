@@ -107,6 +107,30 @@ public final class IdpContract {
 
   private static final String BASIC = "{authorization}";
 
+  static final Trigger GATE_GRANT =
+      new Trigger(
+          "call", GoldenMasters.CONSUMER, "call",
+          "qits-ingress-core's gate (a Basic client id and secret)");
+
+  static final Trigger GATE_INTROSPECT =
+      new Trigger(
+          "call", GoldenMasters.CONSUMER, "call", "qits-ingress-core's gate (a qits_tok_ value)");
+
+  static final Trigger GATE_INTROSPECT_REFUSED =
+      new Trigger(
+          "call", GoldenMasters.CONSUMER, "call",
+          "qits-ingress-core's gate (a deleted qits_tok_ value)");
+
+  static final Trigger GATE_SESSION =
+      new Trigger(
+          "call", GoldenMasters.CONSUMER, "call",
+          "qits-ingress-core's session gate (a session cookie)");
+
+  static final Trigger GATE_SESSION_REFUSED =
+      new Trigger(
+          "call", GoldenMasters.CONSUMER, "call",
+          "qits-ingress-core's session gate (an unknown cookie)");
+
   public static final ContractTable TABLE =
       new ContractTable(
           GoldenMasters.IDP,
@@ -368,7 +392,125 @@ public final class IdpContract {
                     assertEquals(
                         Optional.of(person.path("username").asText()),
                         names.of(person.path("subject").asText()));
-                  })));
+                  }),
+              // --- qits-ingress-core's gate (qits-3260), made only with tls: wildcard ----------
+              // Sent as the library's IdpCalls sends them: the Authorization given, Accept JSON,
+              // a form grant without an audience, or {"token": …}. The services with a
+              // GoldenInteraction pact make the same rows with IdpCalls itself.
+              ContractRow.of(
+                  GATE_GRANT,
+                  "a service client with the system role",
+                  "issueToken",
+                  Request.form("grant_type=client_credentials").header("Authorization", BASIC),
+                  List.of("$.access_token"),
+                  (url, params) -> {
+                    HttpResponse<String> answer =
+                        gatePost(
+                            url + "/idp/token",
+                            params,
+                            "application/x-www-form-urlencoded",
+                            "grant_type=client_credentials");
+                    assertEquals(200, answer.statusCode(), answer.body());
+                    assertFalse(
+                        new ObjectMapper()
+                            .readTree(answer.body())
+                            .path("access_token")
+                            .asText()
+                            .isBlank());
+                  }),
+              ContractRow.of(
+                  GATE_INTROSPECT,
+                  A_TOKEN,
+                  "introspectToken",
+                  gateBody(A_TOKEN, "token"),
+                  List.of("$.accessToken", "$.expiresIn"),
+                  (url, params) -> {
+                    HttpResponse<String> answer =
+                        gatePost(
+                            url + "/idp/api/tokens/introspect",
+                            params,
+                            "application/json",
+                            tokenJson(params.get("token")));
+                    assertEquals(200, answer.statusCode(), answer.body());
+                    JsonNode body = new ObjectMapper().readTree(answer.body());
+                    assertFalse(body.path("accessToken").asText().isBlank());
+                    assertTrue(body.path("expiresIn").isNumber());
+                  }),
+              ContractRow.of(
+                  GATE_INTROSPECT_REFUSED,
+                  "a commissioned token that was deleted",
+                  "introspectToken",
+                  gateBody("a commissioned token that was deleted", "token"),
+                  List.of(),
+                  (url, params) ->
+                      assertEquals(
+                          404,
+                          gatePost(
+                                  url + "/idp/api/tokens/introspect",
+                                  params,
+                                  "application/json",
+                                  tokenJson(params.get("token")))
+                              .statusCode())),
+              ContractRow.of(
+                  GATE_SESSION,
+                  "a signed-in person",
+                  "introspectSession",
+                  gateBody("a signed-in person", "sessionToken"),
+                  List.of("$.userId", "$.expiresAt"),
+                  (url, params) -> {
+                    HttpResponse<String> answer =
+                        gatePost(
+                            url + "/idp/api/sessions/introspect",
+                            params,
+                            "application/json",
+                            tokenJson(params.get("sessionToken")));
+                    assertEquals(200, answer.statusCode(), answer.body());
+                    JsonNode body = new ObjectMapper().readTree(answer.body());
+                    assertFalse(body.path("userId").asText().isBlank());
+                    assertFalse(body.path("expiresAt").asText().isBlank());
+                  }),
+              ContractRow.of(
+                  GATE_SESSION_REFUSED,
+                  "no session with the given token",
+                  "introspectSession",
+                  gateBody("no session with the given token", "sessionToken"),
+                  List.of(),
+                  (url, params) ->
+                      assertEquals(
+                          404,
+                          gatePost(
+                                  url + "/idp/api/sessions/introspect",
+                                  params,
+                                  "application/json",
+                                  tokenJson(params.get("sessionToken")))
+                              .statusCode()))));
+
+  // --- qits-ingress-core's gate (qits-3260) ------------------------------------------------------
+
+  /** {"token": <the state's param>}, with the state's Basic pair. */
+  private static Request gateBody(String state, String param) {
+    return Request.json(
+            new PactDslJsonBody()
+                .valueFromProviderState("token", "${" + param + "}", param(state, param)))
+        .header("Authorization", BASIC);
+  }
+
+  private static String tokenJson(String token) throws Exception {
+    return new ObjectMapper().writeValueAsString(Map.of("token", token));
+  }
+
+  private static HttpResponse<String> gatePost(
+      String url, Map<String, String> params, String type, String body) throws Exception {
+    return HttpClient.newHttpClient()
+        .send(
+            HttpRequest.newBuilder(URI.create(url))
+                .header("Authorization", params.get("authorization"))
+                .header("Content-Type", type)
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+  }
 
   private IdpContract() {}
 

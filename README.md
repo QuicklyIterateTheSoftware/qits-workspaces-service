@@ -529,6 +529,63 @@ launches from and dials nobody.
 The workspace routes take **no repository segment**: this context does not own repositories, so
 collections filter by `?repositoryId=` and a workspace is `{id}` alone. `AGENTS.md` has the rest.
 
+## Direct ingress (qits-3260)
+
+`workspaces.qits.<domain>` is served by the private edge today. With `qits-ingress-core` the service
+takes its callers itself, so the edge can leave. Two switches, one release each:
+
+| `deployments.yml` | What happens |
+| --- | --- |
+| no `tls` key | Plain HTTP on 8080 behind the edge, no gate. |
+| `tls: wildcard` (now) | The deployer hands over the platform certificate. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. The edge still owns the name and proxies to 8080 with a bearer, which the gate accepts. |
+| `tls: wildcard` and `ingress: direct` | The cutover: qits-dns points the name at the service. Nothing changes inside it. |
+
+**The gate** accepts a `qits-platform` JWT, a `qits_tok_` (as a bearer or a Basic password,
+introspected at idp with this service's own idp client), `Basic oauth2:<JWT>` and a Basic client id
+and secret. The routes always see `Authorization: Bearer <JWT>`, so `@RolesAllowed` judges as
+before. Without a credential only `/workspaces/q/health/*` answers, and the paths below; anything else is
+401. If idp cannot be reached, the answer is 503. Inbound `X-Qits-*` headers are dropped unless the
+caller holds a `qits:system` JWT.
+
+**One anonymous path, and session paths for swagger-ui.** `/workspaces/daemon/stream/*`: a DIRECT
+row's daemon dials back over the wire alias with the nonce alone (`DaemonStreamRoute`), so the
+gate lets it through without a credential, as before; a bearer sent there is still checked.
+`/workspaces/q/swagger-ui` and `/workspaces/q/openapi` open with the `qits-session` cookie alone.
+
+**The proxies at the cutover.** The container and agent proxies forward WebSockets as they are. A
+browser that dials them directly would carry the `qits.bearer` marker through to the container,
+which the edge strips today. That is a question for the cutover, not for this release.
+
+**Blast radius.** A wrong 401 here stops every workspace daemon's control socket (no workspace or
+agent can be driven) and projects' agent dispatches. qits-deployments does not read this service,
+so a platform rollback of it still works.
+
+**What the native image resolves.** A native image reads `application.properties` (and
+`META-INF/microprofile-config.properties`) at ordinal 0; the JVM build at 250. A line there for one
+of the library's keys could hold in every test and not ship. `NativeConfigResolutionTest` resolves
+the configuration the way the native image does and fails on such a line.
+
+**Every caller, proven on 8080 and 443** (`ingress/IngressCallersTest`), in the credential form its
+code sends:
+
+| Caller | Credential | What the test does |
+| --- | --- | --- |
+| Every workspace's qits-workspace-daemon: control socket `/workspaces/daemon/{id}` | a `qits:system` JWT; its `qits_tok_` | reaches the socket's own checks, never 401; none is 401 |
+| A DIRECT row's daemon dial-back `/workspaces/daemon/stream/{nonce}` (wire alias) | the nonce alone | stays anonymous: the route's own 404 for an unknown nonce |
+| A target-placed daemon's dial-back | its bearer, plus the nonce | the bearer is still checked (a junk one is 401) |
+| qits-projects (agent dispatches), qits-orchestrator (gc branches, pins) | their client-credentials JWT (`qits:system`) | reaches the routes; pins 200 |
+| The landing app | a person's JWT from the landing origin | CORS preflight, a read (pins), the container and agent proxies |
+| A capturing app's page (`POST /capture`) | a person's JWT | CORS preflight from a platform page; the post reaches the route |
+| The `qits` CLI and its MCP service | a person's JWT; a `qits_tok_` | reaches the workspace list route |
+| A signed-in browser (`api-docs`) | `qits-session` cookie | swagger-ui and the API document; the API stays refused |
+| The deployer's probe | none | `/workspaces/q/health/ready` |
+
+The gate's idp calls are in the idp pact, made by the library's own `IdpCalls` in
+`IngressIdpPactTest`.
+
+**Revert:** delete `tls: wildcard`, or set `QITS_INGRESS_TLS_ENABLED=false` with `qits deployments
+settings set` and deploy again.
+
 ## What is deliberately *not* here
 
 **Already in the daemon**, which is why they are absent here rather than pending:
