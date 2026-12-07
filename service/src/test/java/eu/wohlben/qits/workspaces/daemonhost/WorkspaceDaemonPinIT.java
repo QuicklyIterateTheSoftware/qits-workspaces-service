@@ -113,7 +113,10 @@ public class WorkspaceDaemonPinIT {
     String maven =
         System.getProperty(
             "qits.maven.repository.url", System.getenv().getOrDefault("QITS_MAVEN_REPOSITORY_URL", ""));
-    int marker = maven.indexOf("/artifacts/");
+    // The LAST /artifacts/: behind a node mirror the URL is
+    // http://<gateway>:47380/artifacts/registry/artifacts/maven/maven, and the first one names
+    // the mirror's own router, which answers 404 for /artifacts/daemons/.
+    int marker = maven.lastIndexOf("/artifacts/");
     return marker < 0 ? "" : maven.substring(0, marker) + "/artifacts";
   }
 
