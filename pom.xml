@@ -31,7 +31,7 @@
          and the mandatory -Dqits.variant=oauth|forwardauth|local auth profiles. -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-workspaces</artifactId>
-    <version>2026.1208.53009</version>
+    <version>2026.1208.75259</version>
     <packaging>pom</packaging>
     <name>qits-workspaces</name>
 
