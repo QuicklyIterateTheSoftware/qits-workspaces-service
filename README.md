@@ -1,5 +1,11 @@
 # qits-workspaces-service
 
+**Retired (qits-3353, epic qits-3328).** The Go service (`qits-workspaces-goservice`) serves
+`workspaces.qits.<domain>`. This repository is no longer deployed: it carries no
+`.config/qits/deployments.yml`, so a release asks for no deployment. It publishes only its image and
+golden masters under its own name; the contracts and pacts of workspaces are the Go service's. The
+rest of this page describes the service as it ran.
+
 The **host side** of qits workspaces: workspaces and the agents that run in them, their scheduling
 and lifecycle, container orchestration, host-side git through a mirror of each repository, the
 workspace-daemon registry, the technical-process framework, prompt composition, feature capture, and
@@ -231,7 +237,7 @@ Nothing here wrote to it once every ref move became a push, and its last reader 
 workspace metadata sidecars written before they moved to this service's own tree — went once no
 ACTIVE workspace still had one there. `qits.workspaces.data-dir` is the only tree this service opens.
 
-**Two databases, and the deployment supplies both.** `.config/qits/deployments.yml` declares
+**Two databases, and the deployment supplies both.** `.config/qits/deployments.yml` declared (until qits-3353)
 
     resources: postgresql:db, postgresql:eventstream:qits_workspaces_eventstream
 
@@ -420,7 +426,7 @@ Where the commission API answers is derived from `quarkus.oidc-client.qits.auth-
 two can never name different idps.
 
 **The credential is the deployer's `idp:client` resource, and configuring nothing is the normal
-state.** `.config/qits/deployments.yml` declares it, and the deployer injects `QITS_RESOURCE_IDP_URL`,
+state.** `.config/qits/deployments.yml` declared it until qits-3353, and the deployer injects `QITS_RESOURCE_IDP_URL`,
 `QITS_RESOURCE_IDP_CLIENT_ID` and `QITS_RESOURCE_IDP_CLIENT_SECRET`; every deployment has the
 resource, so `client-enabled` ships **true** (off under `%dev`/`%test`) and there is no switch to
 flip by hand. Configuring `QUARKUS_OIDC_CLIENT_*` sets nothing — the old unnamed-client fallback is
@@ -534,7 +540,7 @@ collections filter by `?repositoryId=` and a workspace is `{id}` alone. `AGENTS.
 `workspaces.qits.<domain>` is served by the private edge today. With `qits-ingress-core` the service
 takes its callers itself, so the edge can leave. Two switches, one release each:
 
-| `deployments.yml` | What happens |
+| `deployments.yml` (removed in qits-3353) | What happens |
 | --- | --- |
 | no `tls` key | Plain HTTP on 8080 behind the edge, no gate. |
 | `tls: wildcard` (now) | The deployer hands over the platform certificate. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. The edge still owns the name and proxies to 8080 with a bearer, which the gate accepts. |
